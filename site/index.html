@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Walks · Magical Office of Peace</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="column">
+    <a class="home" href="https://www.moop.earth">← Magical Office of Peace</a>
+    <h1>Walks</h1>
+    <p class="subtitle">Each step, on the map</p>
+
+    <div id="content"><p class="muted">Loading…</p></div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+    function card(w) {
+      const live = w.status === 'active';
+      const elapsed = w.started_at && w.ended_at ? (w.ended_at - w.started_at) / 1000 : null;
+      const nums = [];
+      if (w.status !== 'planned') nums.push(`<span><b>${miles(w.distance_m)}</b> mi</span>`);
+      if (elapsed) nums.push(`<span><b>${duration(elapsed)}</b></span>`);
+      if (w.people > 1) nums.push(`<span><b>${w.people}</b> walkers</span>`);
+      if (w.events) nums.push(`<span><b>${w.events}</b> ${w.events === 1 ? 'moment' : 'moments'}</span>`);
+      if (w.loop) nums.push('<span>loop</span>');
+      return `<li><a class="walk-card" href="walk.html?id=${encodeURIComponent(w.id)}">
+        <h3>${esc(w.title)} ${live ? '<span class="badge live">Live</span>' : ''}${w.status === 'planned' ? '<span class="badge">Planned</span>' : ''}</h3>
+        <div class="meta">${esc(rangeStr(w.started_at, w.ended_at))}</div>
+        ${nums.length ? `<div class="nums">${nums.join('')}</div>` : ''}
+      </a></li>`;
+    }
+
+    async function load() {
+      const el = $('#content');
+      try {
+        const { walks } = await api('/api/walks');
+        if (!walks.length) { el.innerHTML = '<p class="empty">No walks yet. The first one is coming.</p>'; return; }
+        const done = walks.filter((w) => w.status === 'ended');
+        const walked = walks.filter((w) => w.status !== 'planned');
+        const total = walked.reduce((s, w) => s + w.distance_m, 0);
+        const groups = [
+          ['Walking now', walks.filter((w) => w.status === 'active')],
+          ['Coming up', walks.filter((w) => w.status === 'planned')],
+          ['Past walks', done],
+        ];
+        el.innerHTML = `<p class="totals">${walked.length} ${walked.length === 1 ? 'walk' : 'walks'} ·${miles(total)} miles so far</p>` +
+          groups.filter(([, ws]) => ws.length).map(([t, ws]) => `<h2>${t}</h2><ul class="walks">${ws.map(card).join('')}</ul>`).join('');
+      } catch (e) {
+        el.innerHTML = `<p class="error">Couldn't load walks: ${esc(e.message)}</p>`;
+      }
+    }
+    load();
+    setInterval(load, 60000);
+  </script>
+</body>
+</html>

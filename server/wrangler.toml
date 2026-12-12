@@ -1,0 +1,18 @@
+name = "moop-walk"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "moop-walk"
+database_id = "b2c11bfc-21fc-4ab0-8acb-7b28186ef62f"
+
+[vars]
+# Minutes the public view lags behind your real position. 0 = truly live.
+PUBLIC_DELAY_MIN = "0"
+# Places where points are never stored, e.g. home:
+# '[{"lat": 21.30, "lon": -157.85, "r": 300}]'   (r = radius in metres)
+HIDE_ZONES = "[]"
+
+# ADMIN_TOKEN is a secret: `npx wrangler secret put ADMIN_TOKEN`
+# (for local testing it lives in .dev.vars)

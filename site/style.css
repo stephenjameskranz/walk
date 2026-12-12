@@ -1,0 +1,117 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Infant:ital,wght@0,500;0,600;0,700;1,500&family=Ysabeau+Infant:wght@400;500;600;700&display=swap');
+
+:root {
+  --dark: rgb(16, 16, 16);
+  --light: rgb(248, 248, 248);
+  --muted: rgb(110, 110, 110);
+  --line: rgb(224, 224, 224);
+  --card: #fff;
+  --live: rgb(200, 40, 40);
+  --col: 680px;
+  --serif: 'Cormorant Infant', serif;
+  --sans: 'Ysabeau Infant', sans-serif;
+}
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--light);
+  color: var(--dark);
+  font-family: var(--sans);
+  font-weight: 500;
+  font-size: 1.15rem;
+  line-height: 1.45;
+}
+
+a { color: inherit; }
+
+.column { max-width: var(--col); margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+
+.home { display: inline-block; font-size: 1rem; color: var(--muted); text-decoration: none; margin-bottom: 1.5rem; }
+.home:hover { color: var(--dark); }
+
+h1, h2, h3 { font-family: var(--serif); font-weight: 700; line-height: 1.1; text-wrap: balance; }
+h1 { font-size: min(4rem, calc((100vw - 2.5rem) / 6)); margin-bottom: .5rem; }
+h2 { font-size: 2rem; margin: 2.5rem 0 1rem; }
+h3 { font-size: 1.5rem; margin-bottom: .25rem; }
+
+.subtitle { font-family: var(--serif); font-style: italic; font-size: 1.5rem; color: var(--muted); margin-bottom: 1.5rem; }
+.muted { color: var(--muted); }
+.small { font-size: .95rem; }
+.notes { white-space: pre-wrap; text-wrap: pretty; margin: 1rem 0; }
+
+/* --- live badge --- */
+.badge { display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase; padding: .2rem .6rem; border-radius: 999px;
+  background: var(--line); color: var(--dark); vertical-align: middle; }
+.badge.live { background: var(--live); color: #fff; }
+.badge.live::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: #fff; animation: pulse 1.4s infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+
+/* --- buttons and forms --- */
+.btn { font-family: var(--sans); font-size: 1.1rem; font-weight: 600; letter-spacing: .04em; display: inline-block;
+  background: var(--dark); color: var(--light); text-decoration: none; border: 0; border-radius: 5px;
+  padding: .7rem 1.2rem; cursor: pointer; text-align: center; transition: opacity .15s; }
+.btn:hover { opacity: .75; }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.light { background: var(--line); color: var(--dark); }
+.btn.danger { background: var(--live); }
+.btn.big { width: 100%; font-size: 1.4rem; padding: 1rem; }
+.btn.small { font-size: .9rem; padding: .35rem .7rem; }
+.row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+.row > .grow { flex: 1 1 12rem; }
+
+label { display: block; font-weight: 600; font-size: .95rem; margin: .9rem 0 .3rem; }
+input, textarea, select { width: 100%; font: inherit; font-size: 1.05rem; padding: .6rem .75rem;
+  border: 1px solid #ccc; border-radius: 5px; background: #fff; color: var(--dark); }
+textarea { min-height: 5rem; resize: vertical; }
+input[type=checkbox] { width: auto; margin-right: .4rem; }
+.check { display: flex; align-items: center; font-weight: 500; }
+
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem; margin: 1rem 0; }
+.panel > h3:first-child { margin-top: 0; }
+.error { color: var(--live); margin: .5rem 0; }
+.code { font-family: ui-monospace, Consolas, monospace; font-size: .85rem; word-break: break-all;
+  background: var(--light); border: 1px solid var(--line); border-radius: 5px; padding: .6rem; margin: .4rem 0; }
+
+/* --- walk list --- */
+.walks { list-style: none; display: flex; flex-direction: column; gap: .75rem; }
+.walk-card { display: block; text-decoration: none; background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; padding: 1rem 1.25rem; transition: border-color .15s; }
+.walk-card:hover { border-color: var(--dark); }
+.walk-card .meta { color: var(--muted); font-size: .95rem; margin-top: .2rem; }
+.walk-card .nums { display: flex; gap: 1.25rem; flex-wrap: wrap; margin-top: .5rem; font-size: 1rem; }
+.walk-card .nums b { font-weight: 700; }
+.totals { color: var(--muted); margin-bottom: 1rem; }
+.empty { color: var(--muted); font-style: italic; font-family: var(--serif); font-size: 1.4rem; }
+
+/* --- walk page --- */
+.map { width: 100%; height: 62vh; min-height: 320px; background: #e8e8e8; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .6rem; margin: 1.25rem 0; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .7rem .9rem; }
+.stat .v { font-family: var(--serif); font-weight: 700; font-size: 1.9rem; line-height: 1.1; }
+.stat .k { color: var(--muted); font-size: .85rem; }
+
+.timeline { list-style: none; border-left: 2px solid var(--line); margin-left: .4rem; }
+.timeline li { position: relative; padding: 0 0 1rem 1.1rem; }
+.timeline li::before { content: ''; position: absolute; left: -.45rem; top: .45rem; width: .8rem; height: .8rem;
+  border-radius: 50%; background: var(--dark); border: 2px solid var(--light); }
+.timeline li.join::before { background: #2a8f5a; }
+.timeline li.leave::before { background: #b07020; }
+.timeline .t { color: var(--muted); font-size: .9rem; }
+.timeline .clickable { cursor: pointer; }
+.timeline .clickable:hover .title { text-decoration: underline; }
+
+.people { list-style: none; display: flex; flex-direction: column; gap: .4rem; }
+.people .dot { display: inline-block; width: .75rem; height: .75rem; border-radius: 50%; margin-right: .45rem; vertical-align: middle; }
+
+/* map markers */
+.mk { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); cursor: pointer; }
+.mk.start { background: #2a8f5a; }
+.mk.end { background: var(--dark); }
+.mk.event { background: #fff; border: 3px solid var(--dark); }
+.mk.join { background: #2a8f5a; width: 10px; height: 10px; }
+.mk.leave { background: #b07020; width: 10px; height: 10px; }
+.mk.head { width: 18px; height: 18px; background: var(--live); animation: headpulse 1.6s infinite; }
+@keyframes headpulse { 0% { box-shadow: 0 0 0 0 rgba(200,40,40,.6); } 70% { box-shadow: 0 0 0 14px rgba(200,40,40,0); } 100% { box-shadow: 0 0 0 0 rgba(200,40,40,0); } }
+.maplibregl-popup-content { font-family: var(--sans); font-size: .95rem; }

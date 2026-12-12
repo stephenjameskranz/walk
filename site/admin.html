@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Walk control · Magical Office of Peace</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="column">
+    <a class="home" href="./">← All walks</a>
+    <h1>Walk control</h1>
+    <div id="msg"></div>
+    <div id="app"><p class="muted">Loading…</p></div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+    const app = $('#app');
+    let people = [], walks = [];
+
+    const flash = (text, isErr) => { $('#msg').innerHTML = text ? `<p class="${isErr ? 'error' : 'muted'}">${esc(text)}</p>` : ''; };
+    const run = async (fn) => { flash(''); try { await fn(); } catch (e) { flash(e.message, true); if (e.status === 401) showLogin(); } };
+
+    // Phone position for events/joins. Falls back to the walk's last GPS point on the server.
+    function here(useIt) {
+      if (!useIt || !navigator.geolocation) return Promise.resolve({});
+      return new Promise((res) => navigator.geolocation.getCurrentPosition(
+        (p) => res({ lat: p.coords.latitude, lon: p.coords.longitude }),
+        () => res({}), { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }));
+    }
+    const toLocalInput = (ms) => (ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '');
+    const fromLocalInput = (s) => (s ? new Date(s).getTime() : null);
+
+    function showLogin() {
+      app.innerHTML = `<div class="panel"><h3>Sign in</h3>
+        <p class="muted small">Enter the admin token you set with <code>wrangler secret put ADMIN_TOKEN</code>. It is kept only in this browser.</p>
+        <label for="tok">Admin token</label><input id="tok" type="password" autocomplete="current-password">
+        <p style="margin-top:1rem"><button class="btn" id="go">Sign in</button></p></div>`;
+      $('#go').onclick = () => { localStorage.setItem(TOKEN_KEY, $('#tok').value.trim()); load(); };
+    }
+
+    // Reloads data without clearing the message from the action that triggered it.
+    async function load() {
+      try {
+        if (!localStorage.getItem(TOKEN_KEY)) return showLogin();
+        [{ people }, { walks }] = await Promise.all([api('/api/admin/people', { admin: true }), api('/api/admin/walks', { admin: true })]);
+        const editId = new URLSearchParams(location.hash.slice(1)).get('edit');
+        if (editId) return await renderEdit(editId);
+        await renderHome();
+      } catch (e) {
+        flash(e.message, true);
+        if (e.status === 401) showLogin();
+      }
+    }
+    window.addEventListener('hashchange', load);
+
+    // ---------- home ----------
+    async function renderHome() {
+      const owner = people.find((p) => p.owner);
+      const active = walks.find((w) => w.status === 'active');
+      const planned = walks.filter((w) => w.status === 'planned');
+      let html = '';
+
+      if (!owner) {
+        html += `<div class="panel"><h3>First: set up your phone</h3>
+          <p class="small">This creates you as the walk leader and gives your phone a private address to send its location to.</p>
+          <label for="oname">Your name</label><input id="oname" placeholder="Stephen">
+          <p style="margin-top:1rem"><button class="btn" id="mkowner">Create</button></p></div>`;
+      }
+
+      if (active) {
+        html += `<div id="activebox"><p class="muted">Loading current walk…</p></div>`;
+      } else {
+        html += `<div class="panel"><h3>Start a walk</h3>
+          <label for="title">Title</label><input id="title" placeholder="Day 12: along the coast">
+          <label for="notes">Notes (optional)</label><textarea id="notes"></textarea>
+          <label for="vis">Who can see it</label>
+          <select id="vis"><option value="public">Everyone (listed)</option><option value="unlisted">Anyone with the link</option><option value="private">Only me</option></select>
+          <p class="row" style="margin-top:1rem">
+            <button class="btn big" id="start">Start walking now</button>
+            <button class="btn light" id="plan">Save as planned walk</button></p>
+          ${owner ? '' : '<p class="small muted">Set up your phone above first, or this walk will have no GPS track.</p>'}</div>`;
+        for (const w of planned) {
+          html += `<div class="panel"><h3>${esc(w.title)} <span class="badge">Planned</span></h3>
+            <p class="row" style="margin-top:.6rem"><button class="btn" data-startplanned="${w.id}">Start this walk now</button>
+            <a class="btn light" href="#edit=${w.id}">Edit</a></p></div>`;
+        }
+      }
+
+      html += `<h2>All walks</h2><ul class="walks">${walks.map((w) => `<li><a class="walk-card" href="#edit=${w.id}">
+          <h3>${esc(w.title)} ${w.status === 'active' ? '<span class="badge live">Live</span>' : ''}${w.status === 'planned' ? '<span class="badge">Planned</span>' : ''}${w.visibility !== 'public' ? ` <span class="badge">${w.visibility}</span>` : ''}</h3>
+          <div class="meta">${esc(rangeStr(w.started_at, w.ended_at))} · ${miles(w.distance_m)} mi</div></a></li>`).join('') || '<p class="empty">None yet.</p>'}</ul>`;
+
+      html += `<h2>Phones</h2>${people.filter((p) => p.token).map((p) => `<div class="panel">
+          <h3>${esc(p.name)}${p.owner ? ' <span class="badge">leader</span>' : ''}</h3>
+          <p class="small">In Overland → Settings → <b>Receiver Endpoint</b>, paste:</p>
+          <div class="code">${esc(API)}/api/ingest?token=${esc(p.token)}</div>
+          <p class="small muted">Keep this private: anyone with it can add points to your walks.</p></div>`).join('') || '<p class="muted">No phones yet.</p>'}
+        <details class="panel"><summary>Add another walker's phone</summary>
+          <p class="small">For a friend who will carry their own phone. Their points only count while they are marked as on a walk.</p>
+          <label for="tname">Their name</label><input id="tname">
+          <p style="margin-top:1rem"><button class="btn" id="mktracker">Create phone address</button></p></details>
+        <p style="margin-top:2rem"><button class="btn light small" id="signout">Sign out of this browser</button></p>`;
+
+      app.innerHTML = html;
+
+      $('#mkowner') && ($('#mkowner').onclick = () => run(async () => {
+        await api('/api/admin/people', { method: 'POST', admin: true, body: { name: $('#oname').value, owner: true } });
+        load();
+      }));
+      $('#mktracker').onclick = () => run(async () => {
+        await api('/api/admin/people', { method: 'POST', admin: true, body: { name: $('#tname').value, tracker: true } });
+        load();
+      });
+      $('#signout').onclick = () => { localStorage.removeItem(TOKEN_KEY); showLogin(); };
+      const create = (status) => run(async () => {
+        await api('/api/admin/walks', { method: 'POST', admin: true, body: { title: $('#title').value, notes: $('#notes').value, visibility: $('#vis').value, status } });
+        load();
+      });
+      $('#start') && ($('#start').onclick = () => create('active'));
+      $('#plan') && ($('#plan').onclick = () => create('planned'));
+      app.querySelectorAll('[data-startplanned]').forEach((b) => b.onclick = () => run(async () => {
+        await api(`/api/admin/walks/${b.dataset.startplanned}/start`, { method: 'POST', admin: true });
+        load();
+      }));
+      if (active) renderActive(active.id);
+    }
+
+    // ---------- current walk ----------
+    async function renderActive(id) {
+      const d = await api(`/api/admin/walks/${id}`, { admin: true });
+      const w = d.walk;
+      const onWalk = d.participants.filter((p) => !p.left_at && !p.leader);
+      $('#activebox').innerHTML = `<div class="panel">
+        <h3>${esc(w.title)} <span class="badge live">Live</span></h3>
+        <p class="muted">${esc(rangeStr(w.started_at))} · ${miles(w.distance_m)} mi · ${duration(w.moving_s)} moving</p>
+        <p class="small muted">${w.start ? 'GPS is coming in.' : 'No GPS points yet. Is Overland tracking?'}</p>
+        <p class="row" style="margin-top:.6rem"><a class="btn light small" href="walk.html?id=${w.id}">Public page</a>
+          <a class="btn light small" href="#edit=${w.id}">Edit details</a></p>
+      </div>
+
+      <div class="panel"><h3>Something happened</h3>
+        <label for="etitle">What</label><input id="etitle" placeholder="Met a group of school kids">
+        <label for="enotes">Notes (optional)</label><textarea id="enotes"></textarea>
+        <label class="check"><input type="checkbox" id="ehere" checked>Use my phone's location right now</label>
+        <p style="margin-top:1rem"><button class="btn" id="addev">Add moment</button></p></div>
+
+      <div class="panel"><h3>Walkers</h3>
+        ${onWalk.length ? `<ul class="people">${onWalk.map((p) => `<li class="row"><span class="grow"><b>${esc(p.name)}</b>
+          <span class="muted small">since ${esc(timeStr(p.joined_at))}</span></span>
+          <button class="btn light small" data-leave="${p.id}">Left</button></li>`).join('')}</ul>` : '<p class="muted small">Just you right now.</p>'}
+        <label for="jname">Someone joined</label>
+        <input id="jname" list="peoplelist" placeholder="Their name">
+        <datalist id="peoplelist">${people.filter((p) => !p.owner).map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>
+        <label class="check"><input type="checkbox" id="jhere" checked>Use my phone's location right now</label>
+        <p style="margin-top:1rem"><button class="btn" id="join">Add walker</button></p></div>
+
+      <p style="margin-top:1.5rem"><button class="btn danger big" id="end">End this walk</button></p>`;
+
+      $('#addev').onclick = () => run(async () => {
+        const loc = await here($('#ehere').checked);
+        await api(`/api/admin/walks/${id}/events`, { method: 'POST', admin: true, body: { title: $('#etitle').value, notes: $('#enotes').value, ...loc } });
+        flash('Moment added.');
+        renderActive(id);
+      });
+      $('#join').onclick = () => run(async () => {
+        const loc = await here($('#jhere').checked);
+        await api(`/api/admin/walks/${id}/participants`, { method: 'POST', admin: true, body: { name: $('#jname').value, ...loc } });
+        flash('Walker added.');
+        load();
+      });
+      document.querySelectorAll('[data-leave]').forEach((b) => b.onclick = () => run(async () => {
+        const loc = await here($('#jhere').checked);
+        await api(`/api/admin/participants/${b.dataset.leave}/leave`, { method: 'POST', admin: true, body: loc });
+        renderActive(id);
+      }));
+      $('#end').onclick = () => run(async () => {
+        if (!confirm(`End "${w.title}"? Points sent after this are not stored.`)) return;
+        await api(`/api/admin/walks/${id}/end`, { method: 'POST', admin: true });
+        flash('Walk ended. Well walked.');
+        load();
+      });
+    }
+
+    // ---------- edit any walk ----------
+    async function renderEdit(id) {
+      const d = await api(`/api/admin/walks/${id}`, { admin: true });
+      const w = d.walk;
+      const metricsText = Object.entries(w.metrics || {}).map(([k, v]) => `${k}: ${v}`).join('\n');
+      app.innerHTML = `<p><a href="#" class="home">← Walk control</a></p>
+        <div class="panel"><h3>Details</h3>
+          <label for="title">Title</label><input id="title" value="${esc(w.title)}">
+          <label for="notes">Notes</label><textarea id="notes" rows="6">${esc(w.notes)}</textarea>
+          <label for="vis">Who can see it</label>
+          <select id="vis">${[['public', 'Everyone (listed)'], ['unlisted', 'Anyone with the link'], ['private', 'Only me']]
+            .map(([v, t]) => `<option value="${v}" ${w.visibility === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+          <div class="row"><div class="grow"><label for="sa">Started</label><input id="sa" type="datetime-local" value="${toLocalInput(w.started_at)}"></div>
+            <div class="grow"><label for="ea">Ended</label><input id="ea" type="datetime-local" value="${toLocalInput(w.ended_at)}"></div></div>
+          <label for="metrics">Your own numbers, one per line</label>
+          <textarea id="metrics" placeholder="people met: 14&#10;flyers handed out: 40">${esc(metricsText)}</textarea>
+          <p class="row" style="margin-top:1rem"><button class="btn" id="save">Save</button>
+            <a class="btn light" href="walk.html?id=${w.id}">View page</a></p></div>
+
+        <div class="panel"><h3>Moments</h3>
+          ${d.events.length ? `<ul class="people">${d.events.map((e) => `<li class="row"><span class="grow"><b>${esc(e.title)}</b>
+            <span class="muted small">${esc(whenStr(e.ts))}${e.loc ? '' : ' · no location'}</span></span>
+            <button class="btn light small" data-delev="${e.id}">Delete</button></li>`).join('')}</ul>` : '<p class="muted small">None.</p>'}</div>
+
+        <div class="panel"><h3>Walkers</h3>
+          ${d.participants.length ? `<ul class="people">${d.participants.map((p) => `<li class="row"><span class="grow"><b>${esc(p.name)}</b>
+            <span class="muted small">${esc(whenStr(p.joined_at))} – ${p.left_at ? esc(timeStr(p.left_at)) : 'still walking'}</span></span>
+            <button class="btn light small" data-delpa="${p.id}">Remove</button></li>`).join('')}</ul>` : '<p class="muted small">None.</p>'}</div>
+
+        <div class="panel"><h3>Tools</h3>
+          <p class="row">
+            <button class="btn light" id="recompute">Recalculate miles</button>
+            ${w.status === 'ended' ? '<button class="btn light" id="resume">Resume this walk</button>' : ''}
+            <button class="btn danger" id="del">Delete walk</button></p></div>`;
+
+      $('#save').onclick = () => run(async () => {
+        const metrics = {};
+        for (const line of $('#metrics').value.split('\n')) {
+          const i = line.indexOf(':');
+          if (i < 1) continue;
+          const k = line.slice(0, i).trim(), v = line.slice(i + 1).trim();
+          if (k && v) metrics[k] = v !== '' && !isNaN(v) ? Number(v) : v;
+        }
+        await api(`/api/admin/walks/${id}`, { method: 'PATCH', admin: true, body: {
+          title: $('#title').value, notes: $('#notes').value, visibility: $('#vis').value,
+          started_at: fromLocalInput($('#sa').value), ended_at: fromLocalInput($('#ea').value), metrics } });
+        flash('Saved.');
+        renderEdit(id);
+      });
+      document.querySelectorAll('[data-delev]').forEach((b) => b.onclick = () => run(async () => {
+        if (!confirm('Delete this moment?')) return;
+        await api(`/api/admin/events/${b.dataset.delev}`, { method: 'DELETE', admin: true });
+        renderEdit(id);
+      }));
+      document.querySelectorAll('[data-delpa]').forEach((b) => b.onclick = () => run(async () => {
+        if (!confirm('Remove this walker from the walk?')) return;
+        await api(`/api/admin/participants/${b.dataset.delpa}`, { method: 'DELETE', admin: true });
+        renderEdit(id);
+      }));
+      $('#recompute').onclick = () => run(async () => {
+        const r = await api(`/api/admin/walks/${id}/recompute`, { method: 'POST', admin: true });
+        flash(`Recalculated: ${miles(r.distance_m)} miles.`);
+        renderEdit(id);
+      });
+      $('#resume') && ($('#resume').onclick = () => run(async () => {
+        await api(`/api/admin/walks/${id}/resume`, { method: 'POST', admin: true });
+        location.hash = '';
+      }));
+      $('#del').onclick = () => run(async () => {
+        if (prompt(`This permanently deletes "${w.title}" and its whole GPS track. Type DELETE to confirm.`) !== 'DELETE') return;
+        await api(`/api/admin/walks/${id}`, { method: 'DELETE', admin: true });
+        flash('Walk deleted.');
+        location.hash = '';
+      });
+    }
+
+    load();
+  </script>
+</body>
+</html>

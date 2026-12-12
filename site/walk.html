@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Walk · Magical Office of Peace</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="map" class="map"></div>
+  <main class="column">
+    <a class="home" href="./">← All walks</a>
+    <div id="content"><p class="muted">Loading…</p></div>
+  </main>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+    const walkId = new URLSearchParams(location.search).get('id');
+    const wm = new WalkMap($('#map'));
+    const tracks = {};
+    let since = 0, detail = null, timer = null;
+
+    const colorMap = {};
+    const colorOf = (pid) => (colorMap[pid] ||= PERSON_COLORS[Object.keys(colorMap).length % PERSON_COLORS.length]);
+
+    function render() {
+      const w = detail.walk;
+      document.title = `${w.title} · Walks`;
+      const leaders = new Set(detail.participants.filter((p) => p.leader).map((p) => p.person_id));
+      const leaderTrack = [...leaders].flatMap((id) => tracks[id] || []).sort((a, b) => a[2] - b[2]);
+      const nowMs = Date.now();
+      const elapsed = w.started_at ? ((w.ended_at || nowMs) - w.started_at) / 1000 : 0;
+      const people = [...new Set(detail.participants.map((p) => p.person_id))];
+
+      const stats = [
+        [miles(w.distance_m), 'miles'],
+        [duration(w.moving_s), 'moving'],
+        [duration(elapsed), w.status === 'active' ? 'so far' : 'start to finish'],
+      ];
+      if (people.length > 1) stats.push([people.length, 'walkers']);
+      if (detail.events.length) stats.push([detail.events.length, detail.events.length === 1 ? 'moment' : 'moments']);
+      if (w.loop) stats.push(['↻', 'loop']);
+      for (const [k, v] of Object.entries(w.metrics || {})) stats.push([v, k]);
+
+      // Each person's miles: their own track if they carry a phone, otherwise the leader's while they were there.
+      const personMiles = (p) => {
+        const until = p.left_at || nowMs;
+        const own = tracks[p.person_id];
+        return trackDistance(own && own.length > 1 ? own : leaderTrack, p.joined_at, until);
+      };
+
+      const timeline = [
+        ...detail.events.map((e) => ({ ts: e.ts, cls: '', html: `<span class="title"><b>${esc(e.title)}</b></span>${e.notes ? `<div>${esc(e.notes)}</div>` : ''}`, loc: e.loc })),
+        ...detail.participants.filter((p) => !p.leader).flatMap((p) => [
+          { ts: p.joined_at, cls: 'join', html: `<span class="title">${esc(p.name)} joined</span>`, loc: p.joined },
+          ...(p.left_at ? [{ ts: p.left_at, cls: 'leave', html: `<span class="title">${esc(p.name)} left</span>`, loc: p.left }] : []),
+        ]),
+      ].sort((a, b) => a.ts - b.ts);
+
+      const delayNote = w.status === 'active' && detail.delay_min ? ` · shown ${detail.delay_min} min behind` : '';
+
+      $('#content').innerHTML = `
+        <h1>${esc(w.title)}</h1>
+        <p class="subtitle">${w.status === 'active' ? '<span class="badge live">Walking now</span> ' : ''}${w.status === 'planned' ? '<span class="badge">Planned</span> ' : ''}${esc(rangeStr(w.started_at, w.ended_at))}${delayNote}</p>
+        <div class="stats">${stats.map(([v, k]) => `<div class="stat"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join('')}</div>
+        ${w.notes ? `<p class="notes">${esc(w.notes)}</p>` : ''}
+        ${detail.participants.length > 1 ? `<h2>Walkers</h2><ul class="people">${detail.participants.map((p) => `
+          <li><span class="dot" style="background:${p.leader ? '#101010' : colorOf(p.person_id)}"></span><b>${esc(p.name)}</b>
+            <span class="muted small">${esc(timeStr(p.joined_at))} – ${p.left_at ? esc(timeStr(p.left_at)) : (w.status === 'active' ? 'now' : '')} · ${miles(personMiles(p))} mi</span></li>`).join('')}</ul>` : ''}
+        ${timeline.length ? `<h2>Along the way</h2><ul class="timeline">${timeline.map((t, i) => `
+          <li class="${t.cls} ${t.loc ? 'clickable' : ''}" data-i="${i}"><div class="t">${esc(timeStr(t.ts))}</div>${t.html}</li>`).join('')}</ul>` : ''}
+      `;
+      document.querySelectorAll('.timeline li.clickable').forEach((li) => {
+        li.addEventListener('click', () => {
+          const t = timeline[+li.dataset.i];
+          wm.flyTo([t.loc[1], t.loc[0]]);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+
+      wm.draw(detail, tracks, leaders, colorOf);
+    }
+
+    async function refresh() {
+      try {
+        detail = await api(`/api/walks/${encodeURIComponent(walkId)}`);
+        since = await loadPoints(walkId, tracks, since);
+        render();
+        clearTimeout(timer);
+        if (detail.walk.status === 'active') timer = setTimeout(refresh, 15000);
+      } catch (e) {
+        $('#content').innerHTML = `<p class="error">${e.status === 404 ? 'This walk does not exist.' : 'Could not load the walk: ' + esc(e.message)}</p>`;
+        if (e.status !== 404) timer = setTimeout(refresh, 30000);
+      }
+    }
+
+    if (!walkId) location.replace('./');
+    else refresh();
+  </script>
+</body>
+</html>
