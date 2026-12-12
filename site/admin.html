@@ -96,7 +96,11 @@
 
       html += `<h2>Phones</h2>${people.filter((p) => p.token).map((p) => `<div class="panel">
           <h3>${esc(p.name)}${p.owner ? ' <span class="badge">leader</span>' : ''}</h3>
-          <p class="small">This phone's private address:</p>
+          <p class="small"><b>Traccar Client</b> (iPhone or Android): in Settings set</p>
+          <p class="small">Server URL:</p><div class="code">${esc(API)}/api/ingest</div>
+          <p class="small">Device identifier:</p><div class="code">${esc(p.token)}</div>
+          <p class="small">Location accuracy <b>High</b>, then turn on the tracking switch while you walk.</p>
+          <p class="small" style="margin-top:.8rem">For the other apps, use this full address:</p>
           <div class="code">${esc(API)}/api/ingest?token=${esc(p.token)}</div>
           <p class="small"><b>OwnTracks</b> (iPhone or Android): Settings → Connection → Mode <b>HTTP</b>, paste the address into <b>URL</b>, leave Authentication off.
             While walking, set the location mode to <b>Move</b> (the arrows button on the map screen).</p>
@@ -140,7 +144,7 @@
       $('#activebox').innerHTML = `<div class="panel">
         <h3>${esc(w.title)} <span class="badge live">Live</span></h3>
         <p class="muted">${esc(rangeStr(w.started_at))} · ${miles(w.distance_m)} mi · ${duration(w.moving_s)} moving</p>
-        <p class="small muted">${w.start ? 'GPS is coming in.' : 'No GPS points yet. Is OwnTracks in Move mode (or Overland tracking)?'}</p>
+        <p class="small muted">${w.start ? 'GPS is coming in.' : 'No GPS points yet. Is tracking on in your phone app?'}</p>
         <p class="row" style="margin-top:.6rem"><a class="btn light small" href="walk.html?id=${w.id}">Public page</a>
           <a class="btn light small" href="#edit=${w.id}">Edit details</a></p>
       </div>

@@ -7,7 +7,7 @@ draws each one on a map, updating as you go.
 Open source (AGPL-3.0-or-later), and built only on open-source parts.
 
 ```
-phone (OwnTracks / Overland) ──► server: src/index.js ◄── pages: site/ (MapLibre + OpenStreetMap)
+phone (Traccar Client / OwnTracks / Overland) ──► server: src/index.js ◄── pages: site/ (MapLibre + OpenStreetMap)
                        runs on Cloudflare Workers + D1
                        or on any computer with Node.js + SQLite
 ```
@@ -22,8 +22,9 @@ phone (OwnTracks / Overland) ──► server: src/index.js ◄── pages: sit
 
 | Part | Project | License |
 |---|---|---|
-| Phone app | OwnTracks (recommended) | MIT (iOS), EPL-1.0 (Android) |
-| Phone app, alternative | Overland (aaronpk/Overland-iOS) | Apache-2.0 |
+| Phone app | Traccar Client (contains Google Firebase analytics) | Apache-2.0 |
+| Phone app | OwnTracks (no Google services) | MIT (iOS), EPL-1.0 (Android) |
+| Phone app | Overland, iPhone only | Apache-2.0 |
 | Map drawing | MapLibre GL JS | BSD-3-Clause |
 | Map tiles | OpenFreeMap; data from OpenStreetMap | MIT; ODbL |
 | Server runtime | Node.js with built-in SQLite, or Cloudflare's workerd | MIT; Apache-2.0 |
@@ -44,8 +45,8 @@ data over and changing one address in `site/config.js`.
 ## How tracking on and off works
 
 Points are only stored **while a walk is active**. Press *Start walking now* in
-the control panel, then switch OwnTracks to Move mode (or turn on Overland). When you press *End this
-walk*, anything the phone sends afterwards is thrown away. Switch the app back to a quiet mode as
+the control panel, then turn on tracking in your phone app. When you press *End this
+walk*, anything the phone sends afterwards is thrown away. Turn tracking off in the app as
 well to save battery.
 
 ## What is stored
@@ -98,10 +99,15 @@ Put that address in `site/config.js`.
 6. Add the license: in the repo, choose Add file → Create new file, name it `LICENSE`, and pick **GNU AGPLv3** from the template picker that appears.
 
 ### 3. Set up the phone
-The server accepts two open-source apps. **OwnTracks** is the recommended one: long established, on iPhone and Android.
+The server accepts three open-source apps, all on iPhone; Traccar Client and OwnTracks are also on Android. Use whichever behaves best on your phone.
 
 1. Open walk.moop.earth/admin.html and sign in with your `ADMIN_TOKEN`. Under *First: set up your phone*, enter your name.
-2. Under *Phones* the control panel shows your phone's private address (`…/api/ingest?token=…`).
+2. Under *Phones* the control panel shows your phone's token and private address (`…/api/ingest?token=…`).
+
+**Traccar Client** (App Store / Google Play). Not *Traccar Manager*, which is for viewing a Traccar server.
+1. Settings → **Server URL**: `https://<your worker>/api/ingest`. Set **Device identifier** to your token.
+2. Location accuracy **High**; for a smooth line, distance about 10 m and interval about 15 s.
+3. Allow location access **Always**. Turn the tracking switch on while you walk and off afterwards.
 
 **OwnTracks** (App Store / Google Play):
 1. Settings → Connection → **Mode: HTTP**. Paste the address into **URL**. Leave Authentication off; the token in the address is enough. If you prefer, put the token in the Password field instead, with any UserID.

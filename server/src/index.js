@@ -66,7 +66,7 @@ async function route(req, env) {
   if (p[0] !== 'api') throw new HttpError(404, 'not found');
   const [, a, b, c] = p;
 
-  if (a === 'ingest' && m === 'POST') return ingest(req, env, url);
+  if (a === 'ingest' && (m === 'POST' || (m === 'GET' && url.searchParams.has('lat')))) return ingest(req, env, url);
   if (a === 'live' && m === 'GET') return live(env);
   if (a === 'walks' && m === 'GET') {
     if (!b) return json(await listWalks(env, false), 200, { 'cache-control': 'public, max-age=10' });
@@ -272,8 +272,12 @@ async function walkPoints(env, slug, url, isAdmin) {
   return { points: pts, more };
 }
 
-// ---------- ingest (OwnTracks and Overland phone apps) ----------
+// ---------- ingest (Traccar Client, OwnTracks and Overland phone apps) ----------
 //
+// Traccar Client posts one form per location (OsmAnd protocol):
+//   id=<device identifier>&lat=..&lon=..&timestamp=<unix seconds>&accuracy=..&altitude=..&speed=<knots>&batt=..
+//   Any 2xx answer counts as delivered. The device identifier can hold the token.
+//   Older clients send the same fields as a GET query string.
 // OwnTracks (HTTP mode) posts one object per request:
 //   {"_type":"location","lat":..,"lon":..,"tst":<unix seconds>,"acc":..,"alt":..,"vel":<km/h>}
 //   It wants a JSON array back ([]); other _type values (waypoints, status...) are acknowledged and ignored.
@@ -299,6 +303,15 @@ function fromOverland(f) {
   return { lon: num(g.coordinates[0]), lat: num(g.coordinates[1]), ts: parseTime(pr.timestamp),
     alt: num(pr.altitude), acc: num(pr.horizontal_accuracy), speed: num(pr.speed) };
 }
+const numStr = (v) => (v == null || v === '' ? null : num(Number(v)));
+function fromTraccar(p) {
+  const t = p.get('timestamp');
+  const knots = numStr(p.get('speed'));
+  return { lat: numStr(p.get('lat')), lon: numStr(p.get('lon')),
+    ts: t && /^\d+(\.\d+)?$/.test(t) ? parseTime(Number(t)) : parseTime(t),
+    alt: numStr(p.get('altitude')), acc: numStr(p.get('accuracy')),
+    speed: knots != null && knots >= 0 ? knots / 1.94384 : null };
+}
 function fromOwnTracks(o) {
   if (!o || o._type !== 'location') return null;
   const vel = num(o.vel);
@@ -307,14 +320,21 @@ function fromOwnTracks(o) {
 }
 
 async function ingest(req, env, url) {
-  const tok = ingestToken(req, url);
+  // Traccar sends a form (or a query string); the others send JSON.
+  const ct = (req.headers.get('content-type') || '').toLowerCase();
+  let form = null;
+  if (ct.includes('application/x-www-form-urlencoded')) form = new URLSearchParams(await req.text());
+  else if (req.method === 'GET') form = url.searchParams;
+
+  const tok = ingestToken(req, url) || (form && form.get('id'));
   if (!tok) throw new HttpError(401, 'missing token');
   const person = await env.DB.prepare('SELECT * FROM people WHERE token = ?').bind(tok).first();
   if (!person) throw new HttpError(401, 'unknown token');
 
-  const b = await body(req);
+  const b = form ? null : await body(req);
   let format = 'overland', feats = [];
-  if (b && Array.isArray(b.locations)) feats = b.locations.map(fromOverland);
+  if (form) { format = 'traccar'; feats = [fromTraccar(form)]; }
+  else if (b && Array.isArray(b.locations)) feats = b.locations.map(fromOverland);
   else if (Array.isArray(b)) { format = 'owntracks'; feats = b.filter((o) => o && o._type === 'location').map(fromOwnTracks); }
   else if (b && typeof b._type === 'string') { format = 'owntracks'; feats = b._type === 'location' ? [fromOwnTracks(b)] : []; }
 
