@@ -7,7 +7,7 @@
 //   GET  /api/walks                     -> list of public walks
 //   GET  /api/walks/:id                 -> one walk with people and events
 //   GET  /api/walks/:id/points?since=t  -> GPS points after time t
-// Phone (Overland app):
+// Phone (OwnTracks or Overland app):
 //   POST /api/ingest?token=...          -> stores points for the active walk
 // Admin (Authorization: Bearer ADMIN_TOKEN):
 //   GET    /api/admin/walks, /api/admin/walks/:id, /api/admin/walks/:id/points
@@ -272,21 +272,59 @@ async function walkPoints(env, slug, url, isAdmin) {
   return { points: pts, more };
 }
 
-// ---------- ingest (Overland) ----------
+// ---------- ingest (OwnTracks and Overland phone apps) ----------
+//
+// OwnTracks (HTTP mode) posts one object per request:
+//   {"_type":"location","lat":..,"lon":..,"tst":<unix seconds>,"acc":..,"alt":..,"vel":<km/h>}
+//   It wants a JSON array back ([]); other _type values (waypoints, status...) are acknowledged and ignored.
+// Overland posts batches: {"locations":[<GeoJSON Point Feature>, ...]} and wants {"result":"ok"}.
+// The token can be in the URL (?token=), a Bearer header, or HTTP Basic auth (as the password).
+
+function ingestToken(req, url) {
+  const h = req.headers.get('authorization') || '';
+  if (h.toLowerCase().startsWith('basic ')) {
+    try {
+      const [user, ...rest] = atob(h.slice(6).trim()).split(':');
+      const pass = rest.join(':');
+      return pass || user || null;
+    } catch { return null; }
+  }
+  return bearer(req) || url.searchParams.get('token');
+}
+
+// Each phone format -> plain points { lat, lon, ts, alt, acc, speed (m/s) }, or null if not a location.
+function fromOverland(f) {
+  const g = f && f.geometry, pr = (f && f.properties) || {};
+  if (!g || g.type !== 'Point' || !Array.isArray(g.coordinates)) return null;
+  return { lon: num(g.coordinates[0]), lat: num(g.coordinates[1]), ts: parseTime(pr.timestamp),
+    alt: num(pr.altitude), acc: num(pr.horizontal_accuracy), speed: num(pr.speed) };
+}
+function fromOwnTracks(o) {
+  if (!o || o._type !== 'location') return null;
+  const vel = num(o.vel);
+  return { lat: num(o.lat), lon: num(o.lon), ts: parseTime(o.tst), alt: num(o.alt), acc: num(o.acc),
+    speed: vel != null && vel >= 0 ? vel / 3.6 : null };
+}
 
 async function ingest(req, env, url) {
-  const tok = bearer(req) || url.searchParams.get('token');
+  const tok = ingestToken(req, url);
   if (!tok) throw new HttpError(401, 'missing token');
   const person = await env.DB.prepare('SELECT * FROM people WHERE token = ?').bind(tok).first();
   if (!person) throw new HttpError(401, 'unknown token');
 
   const b = await body(req);
-  const feats = Array.isArray(b.locations) ? b.locations : [];
-  // Overland only drops points from its queue when it sees {"result":"ok"}.
-  // The other fields are ignored by Overland and are there for troubleshooting.
+  let format = 'overland', feats = [];
+  if (b && Array.isArray(b.locations)) feats = b.locations.map(fromOverland);
+  else if (Array.isArray(b)) { format = 'owntracks'; feats = b.filter((o) => o && o._type === 'location').map(fromOwnTracks); }
+  else if (b && typeof b._type === 'string') { format = 'owntracks'; feats = b._type === 'location' ? [fromOwnTracks(b)] : []; }
+
+  // Each app only drops points from its queue when it gets the answer it expects.
+  // The extra Overland fields are ignored by the app and are there for troubleshooting.
   const skipped = {};
   const skip = (why) => { skipped[why] = (skipped[why] || 0) + 1; };
-  const ok = (stored, note) => json({ result: 'ok', received: feats.length, stored, skipped, ...(note ? { note } : {}) });
+  const ok = (stored, note) => format === 'owntracks'
+    ? json([], 200, { 'x-walk-stored': String(stored), ...(note ? { 'x-walk-note': note } : {}) })
+    : json({ result: 'ok', received: feats.length, stored, skipped, ...(note ? { note } : {}) });
   const walk = await activeWalk(env);
   if (!feats.length) return ok(0);
   if (!walk) return ok(0, 'no active walk'); // tracking "off": nothing is stored
@@ -301,15 +339,14 @@ async function ingest(req, env, url) {
   const zones = parseZones(env.HIDE_ZONES);
   const pts = [];
   for (const f of feats) {
-    const g = f && f.geometry, pr = (f && f.properties) || {};
-    if (!g || g.type !== 'Point' || !Array.isArray(g.coordinates)) { skip('not a point'); continue; }
-    const lon = num(g.coordinates[0]), lat = num(g.coordinates[1]), ts = parseTime(pr.timestamp);
+    if (!f) { skip('not a point'); continue; }
+    const { lat, lon, ts } = f;
     if (lat == null || lon == null || Math.abs(lat) > 90 || Math.abs(lon) > 180) { skip('bad position'); continue; }
     if (!ts) { skip('bad timestamp'); continue; }
     if (ts < walk.started_at) { skip('before walk start'); continue; }
     if (ts > now() + 120000) { skip('in the future'); continue; }
     if (zones.some((z) => hav(lat, lon, z.lat, z.lon) < z.r)) { skip('hidden zone'); continue; }
-    pts.push({ ts, lat, lon, alt: num(pr.altitude), acc: num(pr.horizontal_accuracy), speed: num(pr.speed) });
+    pts.push({ ts, lat, lon, alt: f.alt, acc: f.acc, speed: f.speed });
   }
   if (!pts.length) return ok(0);
   pts.sort((x, y) => x.ts - y.ts);

@@ -7,7 +7,7 @@ draws each one on a map, updating as you go.
 Open source (AGPL-3.0-or-later), and built only on open-source parts.
 
 ```
-iPhone (Overland) ──► server: src/index.js ◄── pages: site/ (MapLibre + OpenStreetMap)
+phone (OwnTracks / Overland) ──► server: src/index.js ◄── pages: site/ (MapLibre + OpenStreetMap)
                        runs on Cloudflare Workers + D1
                        or on any computer with Node.js + SQLite
 ```
@@ -22,7 +22,8 @@ iPhone (Overland) ──► server: src/index.js ◄── pages: site/ (MapLibr
 
 | Part | Project | License |
 |---|---|---|
-| iPhone app | Overland (aaronpk/Overland-iOS) | Apache-2.0 |
+| Phone app | OwnTracks (recommended) | MIT (iOS), EPL-1.0 (Android) |
+| Phone app, alternative | Overland (aaronpk/Overland-iOS) | Apache-2.0 |
 | Map drawing | MapLibre GL JS | BSD-3-Clause |
 | Map tiles | OpenFreeMap; data from OpenStreetMap | MIT; ODbL |
 | Server runtime | Node.js with built-in SQLite, or Cloudflare's workerd | MIT; Apache-2.0 |
@@ -43,8 +44,8 @@ data over and changing one address in `site/config.js`.
 ## How tracking on and off works
 
 Points are only stored **while a walk is active**. Press *Start walking now* in
-the control panel, then turn on tracking in Overland. When you press *End this
-walk*, anything the phone sends afterwards is thrown away. Turn Overland off as
+the control panel, then switch OwnTracks to Move mode (or turn on Overland). When you press *End this
+walk*, anything the phone sends afterwards is thrown away. Switch the app back to a quiet mode as
 well to save battery.
 
 ## What is stored
@@ -96,12 +97,22 @@ Put that address in `site/config.js`.
 5. Once the certificate is ready, tick **Enforce HTTPS**.
 6. Add the license: in the repo, choose Add file → Create new file, name it `LICENSE`, and pick **GNU AGPLv3** from the template picker that appears.
 
-### 3. Set up the iPhone
-1. Install **Overland GPS Tracker** (free, open source, App Store).
-2. Open walk.moop.earth/admin.html and sign in with your `ADMIN_TOKEN`. Under *First: set up your phone*, enter your name.
-3. The control panel shows a **Receiver Endpoint** address. In Overland → Settings, paste it into **Receiver Endpoint**.
-4. Recommended Overland settings for walking: highest accuracy, send a batch every 30–60 seconds, and turn off "pause automatically" so a slow stroll isn't mistaken for stopping.
-5. Allow location access **Always** when iOS asks, so tracking continues with the screen off.
+### 3. Set up the phone
+The server accepts two open-source apps. **OwnTracks** is the recommended one: long established, on iPhone and Android.
+
+1. Open walk.moop.earth/admin.html and sign in with your `ADMIN_TOKEN`. Under *First: set up your phone*, enter your name.
+2. Under *Phones* the control panel shows your phone's private address (`…/api/ingest?token=…`).
+
+**OwnTracks** (App Store / Google Play):
+1. Settings → Connection → **Mode: HTTP**. Paste the address into **URL**. Leave Authentication off; the token in the address is enough. If you prefer, put the token in the Password field instead, with any UserID.
+2. Allow location access **Always**, so tracking continues with the screen off.
+3. While walking, set the location mode to **Move** (the arrows button on the map screen). That mode records continuously. Switch back to *Significant* or *Quiet* afterwards to save battery.
+4. Optional: in Settings, lower the Move-mode interval and distance (e.g. 15 s / 10 m) for a smoother line.
+
+**Overland GPS Tracker** (iPhone only):
+1. Settings → paste the address into **Receiver Endpoint**.
+2. Use the highest accuracy, send a batch every 30–60 seconds, and turn off "pause automatically".
+3. Allow location access **Always**.
 
 ## Privacy settings
 Set these in `server/wrangler.toml` `[vars]`, then redeploy. On Node, set them as environment variables instead.

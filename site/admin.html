@@ -96,9 +96,12 @@
 
       html += `<h2>Phones</h2>${people.filter((p) => p.token).map((p) => `<div class="panel">
           <h3>${esc(p.name)}${p.owner ? ' <span class="badge">leader</span>' : ''}</h3>
-          <p class="small">In Overland → Settings → <b>Receiver Endpoint</b>, paste:</p>
+          <p class="small">This phone's private address:</p>
           <div class="code">${esc(API)}/api/ingest?token=${esc(p.token)}</div>
-          <p class="small muted">Keep this private: anyone with it can add points to your walks.</p></div>`).join('') || '<p class="muted">No phones yet.</p>'}
+          <p class="small"><b>OwnTracks</b> (iPhone or Android): Settings → Connection → Mode <b>HTTP</b>, paste the address into <b>URL</b>, leave Authentication off.
+            While walking, set the location mode to <b>Move</b> (the arrows button on the map screen).</p>
+          <p class="small"><b>Overland</b> (iPhone): Settings → paste the address into <b>Receiver Endpoint</b>.</p>
+          <p class="small muted">Keep this address private: anyone with it can add points to your walks.</p></div>`).join('') || '<p class="muted">No phones yet.</p>'}
         <details class="panel"><summary>Add another walker's phone</summary>
           <p class="small">For a friend who will carry their own phone. Their points only count while they are marked as on a walk.</p>
           <label for="tname">Their name</label><input id="tname">
@@ -137,7 +140,7 @@
       $('#activebox').innerHTML = `<div class="panel">
         <h3>${esc(w.title)} <span class="badge live">Live</span></h3>
         <p class="muted">${esc(rangeStr(w.started_at))} · ${miles(w.distance_m)} mi · ${duration(w.moving_s)} moving</p>
-        <p class="small muted">${w.start ? 'GPS is coming in.' : 'No GPS points yet. Is Overland tracking?'}</p>
+        <p class="small muted">${w.start ? 'GPS is coming in.' : 'No GPS points yet. Is OwnTracks in Move mode (or Overland tracking)?'}</p>
         <p class="row" style="margin-top:.6rem"><a class="btn light small" href="walk.html?id=${w.id}">Public page</a>
           <a class="btn light small" href="#edit=${w.id}">Edit details</a></p>
       </div>
