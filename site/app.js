@@ -66,8 +66,8 @@ function trackDistance(track, t0, t1) {
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 const PERSON_COLORS = ['#2f6fdf', '#2a8f5a', '#b07020', '#8a3fbf', '#c03c78', '#1f8f9f', '#7a7a20'];
 
-function makeMap(el) {
-  const map = new maplibregl.Map({ container: el, style: MAP_STYLE, center: [-40, 30], zoom: 1.3, attributionControl: { compact: true } });
+function makeMap(el, options = {}) {
+  const map = new maplibregl.Map({ container: el, style: MAP_STYLE, center: [-40, 30], zoom: 1.3, attributionControl: { compact: true }, ...options });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   map.ready = new Promise((res) => map.on('load', res));
   return map;

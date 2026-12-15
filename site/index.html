@@ -3,19 +3,31 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Walks · Magical Office of Peace</title>
+  <title>Magical Walks of Peace</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <link rel="stylesheet" href="style.css">
+  <style>
+    .wip { background: var(--line); border-radius: 8px; padding: .8rem 1.1rem; margin-bottom: 1.5rem; text-wrap: pretty; }
+    .wip b { letter-spacing: .04em; }
+    #allmap { height: min(60vh, 440px); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 1.5rem; }
+    #allmap[hidden] { display: none; }
+    .pop a { display: block; font-weight: 700; }
+    .pop div + div { margin-top: .5rem; }
+  </style>
 </head>
 <body>
   <main class="column">
     <a class="home" href="https://www.moop.earth">← Magical Office of Peace</a>
-    <h1>Walks</h1>
+    <h1>Magical Walks of Peace</h1>
     <p class="subtitle">Each step, on the map</p>
-    <p style="margin-bottom: 1.5rem"><span class="badge">Work in progress</span></p>
+    <p class="wip"><b>WORK IN PROGRESS:</b> This page is a tool to track Peace Walks. It is in its infancy and basically all data at this point is test data.</p>
+
+    <div id="allmap" class="map" role="region" aria-label="Map of all walks" hidden></div>
 
     <div id="content"><p class="muted">Loading…</p></div>
   </main>
 
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
   <script>
@@ -35,10 +47,77 @@
       </a></li>`;
     }
 
+    // ---------- one map with every walk ----------
+    const store = {};   // walk id -> { walk, tracks, since, done }
+    let allMap = null, shown = '';
+
+    async function drawAll(walks) {
+      if (typeof maplibregl === 'undefined') return; // map library blocked: the list still works
+      const walked = walks.filter((w) => w.status !== 'planned');
+      for (const id of Object.keys(store)) if (!walked.some((w) => w.id === id)) delete store[id];
+      // Finished walks are fetched once; a walk in progress is topped up on every refresh.
+      await Promise.all(walked.map(async (w) => {
+        const s = (store[w.id] ||= { tracks: {}, since: 0, done: false });
+        s.walk = w;
+        if (s.done) return;
+        try {
+          s.since = await loadPoints(w.id, s.tracks, s.since);
+          s.done = w.status === 'ended';
+        } catch (e) { console.warn('no track for', w.id, e); }
+      }));
+
+      const features = [], bounds = new maplibregl.LngLatBounds();
+      for (const [id, { walk, tracks }] of Object.entries(store)) {
+        const color = walk.status === 'active' ? '#c82828' : '#101010';
+        const all = Object.values(tracks);
+        for (const tr of all) {
+          for (const p of tr) bounds.extend([p[0], p[1]]);
+          for (const line of splitTrack(tr)) features.push({ type: 'Feature', properties: { id, color }, geometry: { type: 'LineString', coordinates: line } });
+        }
+        // A dot at the start keeps short walks visible when zoomed far out.
+        const start = walk.start ? [walk.start[1], walk.start[0]] : all[0] && all[0][0].slice(0, 2);
+        if (start) { bounds.extend(start); features.push({ type: 'Feature', properties: { id, color }, geometry: { type: 'Point', coordinates: start } }); }
+      }
+      const el = $('#allmap');
+      el.hidden = !features.length;
+      if (!features.length) return;
+
+      if (!allMap) {
+        // Cooperative gestures: scrolling the page past the map doesn't get stuck zooming it.
+        allMap = makeMap(el, { cooperativeGestures: true });
+        allMap.ready.then(() => {
+          allMap.addSource('walks', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+          const round = { 'line-join': 'round', 'line-cap': 'round' };
+          allMap.addLayer({ id: 'walk-casing', type: 'line', source: 'walks', layout: round, paint: { 'line-color': '#fff', 'line-width': 6 } });
+          allMap.addLayer({ id: 'walk-lines', type: 'line', source: 'walks', layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': 3 } });
+          allMap.addLayer({ id: 'walk-starts', type: 'circle', source: 'walks', filter: ['==', ['geometry-type'], 'Point'],
+            paint: { 'circle-radius': 5, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+          const near = ({ x, y }) => [...new Set(allMap.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: ['walk-lines', 'walk-starts'] })
+            .map((f) => f.properties.id))].filter((id) => store[id]);
+          allMap.on('mousemove', (e) => { allMap.getCanvas().style.cursor = near(e.point).length ? 'pointer' : ''; });
+          allMap.on('click', (e) => {
+            const hits = near(e.point);
+            if (!hits.length) return;
+            const html = hits.map((id) => {
+              const w = store[id].walk;
+              return `<div><a href="walk.html?id=${encodeURIComponent(id)}">${esc(w.title)}</a>${esc(dayStr(w.started_at))} · ${miles(w.distance_m)} mi</div>`;
+            }).join('');
+            new maplibregl.Popup({ closeButton: false, focusAfterOpen: false }).setLngLat(e.lngLat).setHTML(`<div class="pop">${html}</div>`).addTo(allMap);
+          });
+        });
+      }
+      await allMap.ready;
+      allMap.getSource('walks').setData({ type: 'FeatureCollection', features });
+      // Zoom to fit when the set of walks changes, not on every refresh.
+      const key = Object.keys(store).sort().join();
+      if (key !== shown) { allMap.fitBounds(bounds, { padding: 40, maxZoom: 15, duration: 0 }); shown = key; }
+    }
+
     async function load() {
       const el = $('#content');
       try {
         const { walks } = await api('/api/walks');
+        drawAll(walks).catch((e) => console.error('map:', e));
         if (!walks.length) { el.innerHTML = '<p class="empty">No walks yet. The first one is coming.</p>'; return; }
         const done = walks.filter((w) => w.status === 'ended');
         const walked = walks.filter((w) => w.status !== 'planned');
@@ -48,7 +127,7 @@
           ['Coming up', walks.filter((w) => w.status === 'planned')],
           ['Past walks', done],
         ];
-        el.innerHTML = `<p class="totals">${walked.length} ${walked.length === 1 ? 'walk' : 'walks'} ·${miles(total)} miles so far</p>` +
+        el.innerHTML = `<p class="totals">${walked.length} ${walked.length === 1 ? 'walk' : 'walks'} · ${miles(total)} miles so far</p>` +
           groups.filter(([, ws]) => ws.length).map(([t, ws]) => `<h2>${t}</h2><ul class="walks">${ws.map(card).join('')}</ul>`).join('');
       } catch (e) {
         el.innerHTML = `<p class="error">Couldn't load walks: ${esc(e.message)}</p>`;

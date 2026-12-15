@@ -28,7 +28,7 @@
 
     function render() {
       const w = detail.walk;
-      document.title = `${w.title} · Walks`;
+      document.title = `${w.title} · Magical Walks of Peace`;
       const leaders = new Set(detail.participants.filter((p) => p.leader).map((p) => p.person_id));
       const leaderTrack = [...leaders].flatMap((id) => tracks[id] || []).sort((a, b) => a[2] - b[2]);
       const nowMs = Date.now();

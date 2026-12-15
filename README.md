@@ -38,7 +38,7 @@ data over and changing one address in `site/config.js`.
 
 ## Pages
 
-- **walk.moop.earth/**: every public walk: walking now, coming up, and past walks, with miles and totals.
+- **walk.moop.earth/**: one map of every public walk, then the list: walking now, coming up, and past walks, with miles and totals.
 - **walk.moop.earth/walk.html?id=…**: one walk. Shows the path on a map, start and finish, moments, who joined and left where, and stats. It updates every 15 seconds while you walk.
 - **walk.moop.earth/admin.html**: your control panel, built for your phone. From here you start and end walks, add moments, mark people joining and leaving, edit details and add your own numbers.
 
@@ -134,6 +134,5 @@ Ideas for later versions:
 - Self check-in: a link or QR code people scan to join.
 - A live viewer count, and messages from people watching.
 - Live updates pushed to viewers instead of checked every 15 seconds.
-- An overview map with every walk on one page.
 - Photos attached to moments.
 - Fonts stored on the site instead of loaded from Google Fonts.
