@@ -7,6 +7,10 @@ binding = "DB"
 database_name = "moop-walk"
 database_id = "b2c11bfc-21fc-4ab0-8acb-7b28186ef62f"
 
+# Every 5 minutes: has the walk leader stopped moving? (only acts if reminders are on)
+[triggers]
+crons = ["*/5 * * * *"]
+
 [vars]
 # Minutes the public view lags behind your real position. 0 = truly live.
 PUBLIC_DELAY_MIN = "0"

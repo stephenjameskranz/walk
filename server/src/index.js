@@ -19,6 +19,7 @@
 //   PATCH  /api/admin/walks/:id                {title, notes, visibility, started_at, ended_at, metrics}
 //   DELETE /api/admin/walks/:id
 //   POST   /api/admin/walks/:id/start | end | resume | recompute
+//   GET/POST /api/admin/reminder  {on, shortcut}   POST /api/admin/reminder/test
 //   POST   /api/admin/walks/:id/events         {title, notes, kind, ts, lat, lon}
 //   DELETE /api/admin/events/:eventId
 //   POST   /api/admin/walks/:id/participants   {name | person_id, ts, lat, lon, notes}
@@ -51,6 +52,8 @@ const json = (data, status = 200, extra = {}) =>
   });
 
 export default {
+  // Cloudflare runs this on the schedule in wrangler.toml; node-server.js uses a timer.
+  async scheduled(event, env) { await checkStill(env); },
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
@@ -434,6 +437,71 @@ async function phone(req, env, url, action, m) {
   return text(`Walk ended: ${(done.distance_m / 1609.344).toFixed(2)} miles`);
 }
 
+// ---------- "still walking?" reminder ----------
+// Sent through ntfy (open source, ntfy.sh). The message never contains a name, place or token.
+
+const STILL = { after: 30 * 60000, radius: 100, repeat: 60 * 60000, max: 3 };
+
+async function getSetting(env, key) {
+  const row = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first();
+  return row ? JSON.parse(row.value) : null;
+}
+const putSetting = (env, key, value) => (value == null
+  ? env.DB.prepare('DELETE FROM settings WHERE key = ?').bind(key)
+  : env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').bind(key, JSON.stringify(value))).run();
+
+const shapeReminder = (r) => ({ on: !!r, topic: r ? r.topic : null, shortcut: r ? r.shortcut : 'Walk' });
+
+async function setReminder(env, b) {
+  const old = await getSetting(env, 'reminder');
+  if (b.on === false) { await putSetting(env, 'reminder', null); return shapeReminder(null); }
+  const random = [...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('');
+  const r = { topic: old ? old.topic : 'walk-' + random, shortcut: String(b.shortcut || (old && old.shortcut) || 'Walk').slice(0, 60) };
+  await putSetting(env, 'reminder', r);
+  return shapeReminder(r);
+}
+
+async function sendReminder(env, r, title, message) {
+  try {
+    const res = await fetch(env.NTFY_URL || 'https://ntfy.sh/', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ topic: r.topic, title, message, priority: 4, click: 'shortcuts://run-shortcut?name=' + encodeURIComponent(r.shortcut) }),
+    });
+    if (!res.ok) console.error('reminder not sent', res.status, await res.text());
+    return res.ok;
+  } catch (e) { console.error('reminder not sent', e); return false; }
+}
+
+// True if the leader has stayed within STILL.radius for STILL.after.
+async function isStill(env, w) {
+  const since = now() - STILL.after;
+  if (w.started_at > since) return false;
+  const leader = '(SELECT id FROM people WHERE is_owner = 1)';
+  const good = 'walk_id = ? AND person_id IN ' + leader + ' AND (acc IS NULL OR acc <= 65)';
+  const before = await env.DB.prepare(`SELECT lat, lon FROM points WHERE ${good} AND ts <= ? ORDER BY ts DESC LIMIT 1`).bind(w.id, since).first();
+  const { results } = await env.DB.prepare(`SELECT lat, lon FROM points WHERE ${good} AND ts > ? ORDER BY ts`).bind(w.id, since).all();
+  if (!results.length) return true;  // phones send little or nothing while they stay put
+  if (!before) return false;         // the first position came less than half an hour ago
+  // One stray point is GPS noise; two are movement.
+  return results.filter((p) => hav(before.lat, before.lon, p.lat, p.lon) > STILL.radius).length < 2;
+}
+
+async function checkStill(env) {
+  const r = await getSetting(env, 'reminder');
+  if (!r) return;
+  const w = await activeWalk(env);
+  let s = await getSetting(env, 'still');
+  if (s && (!w || s.walk !== w.id)) { await putSetting(env, 'still', null); s = null; }
+  if (!w) return;
+  if (!(await isStill(env, w))) { if (s) await putSetting(env, 'still', null); return; }
+  if (s && (s.count >= STILL.max || now() - s.ts < STILL.repeat)) return;
+  // If sending fails nothing is saved, so the next run in 5 minutes tries again.
+  if (await sendReminder(env, r, 'Still walking?', "You haven't moved for half an hour. Tap to end the walk.")) {
+    await putSetting(env, 'still', { walk: w.id, ts: now(), count: (s ? s.count : 0) + 1 });
+  }
+}
+
 // ---------- admin ----------
 
 async function admin(req, env, url, p, m) {
@@ -463,6 +531,16 @@ async function admin(req, env, url, p, m) {
     if (c === 'leave' && m === 'POST') return json(await leaveWalk(env, Number(b), await body(req)));
     if (!c && m === 'DELETE') {
       await env.DB.prepare('DELETE FROM participants WHERE id = ?').bind(Number(b)).run();
+      return json({ ok: true });
+    }
+  }
+  if (a === 'reminder') {
+    if (!b && m === 'GET') return json(shapeReminder(await getSetting(env, 'reminder')));
+    if (!b && m === 'POST') return json(await setReminder(env, await body(req)));
+    if (b === 'test' && m === 'POST') {
+      const r = await getSetting(env, 'reminder');
+      if (!r) throw new HttpError(409, 'turn reminders on first');
+      if (!(await sendReminder(env, r, 'Test: reminders work', 'Tap to open your shortcut.'))) throw new HttpError(502, 'the notification service is busy, try again in a minute');
       return json({ ok: true });
     }
   }
@@ -545,6 +623,8 @@ async function resumeWalk(env, slug) {
     env.DB.prepare('UPDATE participants SET left_at = NULL, left_lat = NULL, left_lon = NULL WHERE walk_id = ? AND left_at = ?')
       .bind(w.id, w.ended_at),
   ]);
+  // The gap before resuming isn't standing still: hold reminders for an hour or until movement.
+  await putSetting(env, 'still', { walk: w.id, ts: now(), count: 0 });
   return shapeWalk(await walkBySlug(env, slug, true));
 }
 

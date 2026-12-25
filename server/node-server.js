@@ -13,6 +13,8 @@
 //   DB_PATH           default ./walks.sqlite
 //   PUBLIC_DELAY_MIN  default 0
 //   HIDE_ZONES        default []  e.g. [{"lat":21.3,"lon":-157.85,"r":300}]
+//   NTFY_URL          default https://ntfy.sh/  (sends the "still walking?" reminder)
+//   CHECK_SECONDS     default 300: how often to check for standing still
 //   SITE_DIR          default ../site  (set to "" to serve only the API)
 
 import http from 'node:http';
@@ -61,6 +63,7 @@ const env = {
   ADMIN_TOKEN: process.env.ADMIN_TOKEN || '',
   PUBLIC_DELAY_MIN: process.env.PUBLIC_DELAY_MIN || '0',
   HIDE_ZONES: process.env.HIDE_ZONES || '[]',
+  NTFY_URL: process.env.NTFY_URL || '',
   DB: new Database(resolve(process.env.DB_PATH || join(here, 'walks.sqlite'))),
 };
 if (!env.ADMIN_TOKEN) {
@@ -89,6 +92,8 @@ async function serveFile(pathname, res) {
     return true;
   } catch { return false; }
 }
+
+setInterval(() => worker.scheduled({}, env).catch(console.error), (Number(process.env.CHECK_SECONDS) || 300) * 1000);
 
 const port = Number(process.env.PORT) || 8787;
 http.createServer(async (req, res) => {

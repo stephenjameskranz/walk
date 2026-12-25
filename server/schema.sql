@@ -31,6 +31,12 @@ CREATE TABLE IF NOT EXISTS walks (
   updated_at  INTEGER NOT NULL
 );
 
+-- Small settings: 'reminder' = {topic, shortcut}, 'still' = {walk, ts, count} while not moving.
+CREATE TABLE IF NOT EXISTS settings (
+  key    TEXT PRIMARY KEY,
+  value  TEXT NOT NULL
+);
+
 -- Raw GPS points, per walk and per person.
 CREATE TABLE IF NOT EXISTS points (
   id         INTEGER PRIMARY KEY,

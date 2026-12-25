@@ -123,6 +123,9 @@ The server accepts three open-source apps, all on iPhone; Traccar Client and Own
 ### 4. One-tap buttons (iPhone, optional)
 The control panel has steps for two iPhone Shortcuts, under *One-tap walk buttons for iPhone*: one starts a walk and Traccar Client together, the other ends both. They use the leader's phone token (`/api/phone/status`, `start` and `end`), so no browser or password is needed. Walks started this way are visible only to you until you change them.
 
+### 5. Reminder when you stop moving (optional)
+The control panel can turn on a phone notification after half an hour without movement during a walk. It uses [ntfy](https://ntfy.sh) (open source). The server checks every 5 minutes, and sends only a generic message, never a name or place. `ntfy.sh` limits messages per sending address, and Cloudflare's are shared, so a refused message is tried again 5 minutes later.
+
 ## Privacy settings
 Set these in `server/wrangler.toml` `[vars]`, then redeploy. On Node, set them as environment variables instead.
 - `HIDE_ZONES`: places where points are never stored, e.g. home:
