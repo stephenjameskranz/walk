@@ -9,6 +9,10 @@
 //   GET  /api/walks/:id/points?since=t  -> GPS points after time t
 // Phone (OwnTracks or Overland app):
 //   POST /api/ingest?token=...          -> stores points for the active walk
+// Phone (one-tap iPhone Shortcut; the leader's phone token only; answers in plain text):
+//   GET  /api/phone/status?token=...    -> WALKING or READY
+//   POST /api/phone/start?token=...     -> starts a walk named after today's date, visible only to you
+//   POST /api/phone/end?token=...       -> ends the current walk
 // Admin (Authorization: Bearer ADMIN_TOKEN):
 //   GET    /api/admin/walks, /api/admin/walks/:id, /api/admin/walks/:id/points
 //   POST   /api/admin/walks                    {title, notes, visibility, status}
@@ -68,6 +72,7 @@ async function route(req, env) {
 
   if (a === 'ingest' && (m === 'POST' || (m === 'GET' && url.searchParams.has('lat')))) return ingest(req, env, url);
   if (a === 'live' && m === 'GET') return live(env);
+  if (a === 'phone' && b && !c) return phone(req, env, url, b, m);
   if (a === 'walks' && m === 'GET') {
     if (!b) return json(await listWalks(env, false), 200, { 'cache-control': 'public, max-age=10' });
     if (!c) return json(await walkDetail(env, b, false));
@@ -393,6 +398,40 @@ async function ingest(req, env, url) {
   }
   await env.DB.batch(stmts);
   return ok(pts.length);
+}
+
+// ---------- one-tap start and end from the leader's phone ----------
+
+const text = (s, status = 200) =>
+  new Response(s, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...CORS } });
+
+// "Walk, Dec 24" in the phone's own time zone (Cloudflare estimates it from the connection).
+function dateTitle(req) {
+  const opts = { month: 'short', day: 'numeric' };
+  const zone = req.cf && req.cf.timezone;
+  try { return 'Walk, ' + new Intl.DateTimeFormat('en-US', zone ? { ...opts, timeZone: zone } : opts).format(new Date()); }
+  catch { return 'Walk, ' + new Intl.DateTimeFormat('en-US', opts).format(new Date()); }
+}
+
+async function phone(req, env, url, action, m) {
+  const tok = bearer(req) || url.searchParams.get('token');
+  const person = tok && (await env.DB.prepare('SELECT * FROM people WHERE token = ? AND is_owner = 1').bind(tok).first());
+  if (!person) return text('This phone is not allowed to start walks. Check the address in the shortcut.', 401);
+
+  const w = await activeWalk(env);
+  if (action === 'status' && m === 'GET') return text(w ? 'WALKING' : 'READY');
+  // Changes need POST, so a link preview or a stray visit can't start or end a walk.
+  if (action !== 'start' && action !== 'end') throw new HttpError(404, 'not found');
+  if (m !== 'POST') return text('In the shortcut, set Method to POST for this address.', 405);
+
+  if (action === 'start') {
+    if (w) return text(`Already recording: ${w.title}`);
+    const made = await createWalk(env, { title: dateTitle(req), visibility: 'private' });
+    return text(`Walk started: ${made.title}`);
+  }
+  if (!w) return text('No walk was running');
+  const done = await endWalk(env, w.slug);
+  return text(`Walk ended: ${(done.distance_m / 1609.344).toFixed(2)} miles`);
 }
 
 // ---------- admin ----------

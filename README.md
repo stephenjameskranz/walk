@@ -120,6 +120,9 @@ The server accepts three open-source apps, all on iPhone; Traccar Client and Own
 2. Use the highest accuracy, send a batch every 30–60 seconds, and turn off "pause automatically".
 3. Allow location access **Always**.
 
+### 4. One-tap button (iPhone, optional)
+The control panel has steps for an iPhone Shortcut, under *One-tap walk button for iPhone*. One Home Screen icon starts a walk and Traccar Client together, and ends both. It uses the leader's phone token (`/api/phone/status`, `start` and `end`), so no browser or password is needed. Walks started this way are visible only to you until you change them.
+
 ## Privacy settings
 Set these in `server/wrangler.toml` `[vars]`, then redeploy. On Node, set them as environment variables instead.
 - `HIDE_ZONES`: places where points are never stored, e.g. home:
