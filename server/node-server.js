@@ -14,7 +14,8 @@
 //   PUBLIC_DELAY_MIN  default 0
 //   HIDE_ZONES        default []  e.g. [{"lat":21.3,"lon":-157.85,"r":300}]
 //   NTFY_URL          default https://ntfy.sh/  (sends the "still walking?" reminder)
-//   CHECK_SECONDS     default 300: how often to check for standing still
+//   PHOTON_URL        default https://photon.komoot.io/reverse  (finds city and state)
+//   CHECK_SECONDS     default 300: how often to check for standing still and new places
 //   SITE_DIR          default ../site  (set to "" to serve only the API)
 
 import http from 'node:http';
@@ -64,6 +65,7 @@ const env = {
   PUBLIC_DELAY_MIN: process.env.PUBLIC_DELAY_MIN || '0',
   HIDE_ZONES: process.env.HIDE_ZONES || '[]',
   NTFY_URL: process.env.NTFY_URL || '',
+  PHOTON_URL: process.env.PHOTON_URL || '',
   DB: new Database(resolve(process.env.DB_PATH || join(here, 'walks.sqlite'))),
 };
 if (!env.ADMIN_TOKEN) {
@@ -71,6 +73,7 @@ if (!env.ADMIN_TOKEN) {
   process.exit(1);
 }
 env.DB.exec(readFileSync(join(here, 'schema.sql'), 'utf8'));
+try { env.DB.exec('ALTER TABLE walks ADD COLUMN places TEXT'); } catch { /* already there */ }
 
 const siteDir = process.env.SITE_DIR === '' ? null : resolve(process.env.SITE_DIR || join(here, '..', 'site'));
 const TYPES = {

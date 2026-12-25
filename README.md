@@ -133,6 +133,8 @@ Set these in `server/wrangler.toml` `[vars]`, then redeploy. On Node, set them a
 - `PUBLIC_DELAY_MIN`: how many minutes the public view lags behind you. Your control panel always sees everything immediately.
 - Each walk can be *Everyone*, *Anyone with the link* or *Only me*.
 
+City and state names come from [Photon](https://github.com/komoot/photon) (open source, OpenStreetMap data). A few minutes after a walk ends, the server sends it a few positions from the walk. Walks set to *Only me* are never sent.
+
 ## Later: group walks
 The database already records walkers per stint, and each walker can have a phone. On a walk, add a friend's phone under *Phones → Add another walker's phone*, then mark them as joined. Their own path then shows in their colour while they're with you.
 

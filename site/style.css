@@ -78,6 +78,11 @@ input[type=checkbox] { width: auto; margin-right: .4rem; }
 .walks { list-style: none; display: flex; flex-direction: column; gap: .75rem; }
 .walk-card { display: block; text-decoration: none; background: var(--card); border: 1px solid var(--line);
   border-radius: 8px; padding: 1rem 1.25rem; transition: border-color .15s; }
+.walk-card.pic { display: flex; gap: 1.1rem; padding: .75rem; align-items: center; }
+.walk-card .thumb { flex: none; width: 10rem; aspect-ratio: 4 / 3; border-radius: 5px; background: #e8e8e8; object-fit: cover; }
+.walk-card .place { margin-top: .2rem; }
+@media (max-width: 30rem) { .walk-card.pic { gap: .8rem; } .walk-card .thumb { width: 6.75rem; } }
+#thumbmap { position: fixed; left: -9999px; top: 0; width: 320px; height: 240px; }
 .walk-card:hover { border-color: var(--dark); }
 .walk-card .meta { color: var(--muted); font-size: .95rem; margin-top: .2rem; }
 .walk-card .nums { display: flex; gap: 1.25rem; flex-wrap: wrap; margin-top: .5rem; font-size: 1rem; }

@@ -168,6 +168,21 @@ function addTrackLayers(map, source) {
       'icon-allow-overlap': true, 'icon-ignore-placement': true } });
 }
 
+// "Kaneohe and Kailua, Hawaii"; several states are separated by a dot.
+function placeStr(places) {
+  const groups = new Map();
+  for (const p of places || []) {
+    const area = [p.state !== p.city && p.state, p.country !== 'United States' && p.country].filter(Boolean).join(', ');
+    if (!groups.has(area)) groups.set(area, []);
+    if (p.city) groups.get(area).push(p.city);
+  }
+  return [...groups].map(([area, c]) => {
+    const some = c.length > 4 ? [...c.slice(0, 3), `${c.length - 3} more`] : c;
+    const cities = some.length > 1 ? some.slice(0, -1).join(', ') + ' and ' + some[some.length - 1] : some[0];
+    return [cities, area].filter(Boolean).join(', ');
+  }).join(' · ');
+}
+
 function marker(map, cls, lngLat, html) {
   const el = document.createElement('div');
   el.className = 'mk ' + cls;

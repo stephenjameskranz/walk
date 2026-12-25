@@ -53,7 +53,11 @@ const json = (data, status = 200, extra = {}) =>
 
 export default {
   // Cloudflare runs this on the schedule in wrangler.toml; node-server.js uses a timer.
-  async scheduled(event, env) { await checkStill(env); },
+  async scheduled(event, env) {
+    for (const job of [checkStill, findPlaces]) {
+      try { await job(env); } catch (e) { console.error(job.name, e); }
+    }
+  },
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
@@ -186,8 +190,9 @@ function cutoff(env, w, isAdmin) {
 function shapeWalk(w) {
   const start = w.start_lat != null ? [w.start_lat, w.start_lon] : null;
   const end = w.end_lat != null ? [w.end_lat, w.end_lon] : null;
-  let metrics = {};
+  let metrics = {}, places = [];
   try { metrics = JSON.parse(w.metrics || '{}'); } catch {}
+  try { places = JSON.parse(w.places || '[]'); } catch {}
   return {
     id: w.slug,
     title: w.title,
@@ -202,6 +207,7 @@ function shapeWalk(w) {
     distance_m: Math.round(w.distance_m),
     moving_s: Math.round(w.moving_s),
     metrics,
+    places,
     people: w.people_count ?? undefined,
     events: w.event_count ?? undefined,
   };
@@ -502,6 +508,45 @@ async function checkStill(env) {
   }
 }
 
+// ---------- cities and states ----------
+// Finished walks are looked up once with Photon (open source, OpenStreetMap data). It gets a few
+// positions and nothing else. "Only me" walks are never looked up.
+
+async function findPlaces(env) {
+  let budget = 30; // lookups per run; Cloudflare's free plan allows 50 requests
+  const { results: walks } = await env.DB.prepare(
+    "SELECT id FROM walks WHERE status = 'ended' AND visibility != 'private' AND places IS NULL ORDER BY ended_at DESC LIMIT 5").all();
+  for (const w of walks) {
+    // One averaged position for each square of about 1 km the walk passed through.
+    const { results } = await env.DB.prepare(
+      `SELECT AVG(lat) AS lat, AVG(lon) AS lon FROM points
+       WHERE walk_id = ? AND person_id IN (SELECT id FROM people WHERE is_owner = 1) AND (acc IS NULL OR acc <= 65)
+       GROUP BY ROUND(lat, 2), ROUND(lon, 2) ORDER BY MIN(ts)`).bind(w.id).all();
+    const max = 15, n = results.length;
+    const spots = n <= max ? results : Array.from({ length: max }, (_, i) => results[Math.round(i * (n - 1) / (max - 1))]);
+    if (spots.length > budget) return;
+    budget -= spots.length;
+    const places = [];
+    for (const s of spots) {
+      const p = await placeAt(env, s.lat, s.lon);
+      if (p && !places.some((q) => q.city === p.city && q.state === p.state && q.country === p.country)) places.push(p);
+    }
+    await env.DB.prepare('UPDATE walks SET places = ? WHERE id = ? AND status = ?').bind(JSON.stringify(places), w.id, 'ended').run();
+  }
+}
+
+// Throws if the service fails, so the walk stays unmarked and is tried again on the next run.
+async function placeAt(env, lat, lon) {
+  const res = await fetch(`${env.PHOTON_URL || 'https://photon.komoot.io/reverse'}?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&lang=en&radius=5`,
+    { headers: { 'user-agent': 'walk-tracker/1.0' } });
+  if (!res.ok) throw new Error('place lookup answered ' + res.status);
+  const f = ((await res.json()).features || [])[0];
+  if (!f) return null;
+  const p = f.properties;
+  const city = p.city || (['city', 'locality'].includes(p.type) ? p.name : null) || p.locality || p.county || null;
+  return city || p.state ? { city, state: p.state || null, country: p.country || null } : null;
+}
+
 // ---------- admin ----------
 
 async function admin(req, env, url, p, m) {
@@ -617,7 +662,7 @@ async function resumeWalk(env, slug) {
   if (await activeWalk(env)) throw new HttpError(409, 'another walk is active');
   await env.DB.batch([
     env.DB.prepare(
-      "UPDATE walks SET status = 'active', ended_at = NULL, end_lat = NULL, end_lon = NULL, updated_at = ? WHERE id = ?"
+      "UPDATE walks SET status = 'active', ended_at = NULL, end_lat = NULL, end_lon = NULL, places = NULL, updated_at = ? WHERE id = ?"
     ).bind(now(), w.id),
     // Reopen the stints that were closed by ending the walk.
     env.DB.prepare('UPDATE participants SET left_at = NULL, left_lat = NULL, left_lon = NULL WHERE walk_id = ? AND left_at = ?')

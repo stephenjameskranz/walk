@@ -8,7 +8,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <style>
     .wip { background: var(--line); border-radius: 8px; padding: .8rem 1.1rem; margin-bottom: 1.5rem; text-wrap: pretty; }
     .wip b { letter-spacing: .04em; }
@@ -33,7 +33,7 @@
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
   <script>
     function card(w) {
       const live = w.status === 'active';
@@ -44,11 +44,85 @@
       if (w.people > 1) nums.push(`<span><b>${w.people}</b> walkers</span>`);
       if (w.events) nums.push(`<span><b>${w.events}</b> ${w.events === 1 ? 'moment' : 'moments'}</span>`);
       if (w.loop) nums.push('<span>loop</span>');
-      return `<li><a class="walk-card" href="walk.html?id=${encodeURIComponent(w.id)}">
+      const pic = w.status !== 'planned' && w.start, place = placeStr(w.places);
+      return `<li><a class="walk-card${pic ? ' pic' : ''}" href="walk.html?id=${encodeURIComponent(w.id)}">
+        ${pic ? `<img class="thumb" data-thumb="${esc(w.id)}" alt="" src="${thumbs[w.id] || BLANK}">` : ''}<div>
         <h3>${esc(w.title)} ${live ? '<span class="badge live">Live</span>' : ''}${w.status === 'planned' ? '<span class="badge">Planned</span>' : ''}</h3>
+        ${place ? `<div class="place">${esc(place)}</div>` : ''}
         <div class="meta">${esc(rangeStr(w.started_at, w.ended_at))}</div>
         ${nums.length ? `<div class="nums">${nums.join('')}</div>` : ''}
-      </a></li>`;
+      </div></a></li>`;
+    }
+
+    // ---------- a small map picture for each walk ----------
+    // One hidden map draws each walk in turn, only once its card scrolls into view.
+    const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    const thumbs = {};      // walk id -> picture
+    const queue = [];
+    let thumbMap = null, drawing = false;
+    const inView = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((seen) => {
+      for (const s of seen) if (s.isIntersecting) { inView.unobserve(s.target); queue.push(s.target.dataset.thumb); }
+      drawThumbs().catch((e) => console.warn('pictures:', e));
+    }, { rootMargin: '200px' });
+
+    function watchThumbs() {
+      if (!inView || typeof maplibregl === 'undefined') return;
+      inView.disconnect();
+      document.querySelectorAll('[data-thumb]').forEach((img) => {
+        const s = store[img.dataset.thumb];
+        if (s && (!thumbs[img.dataset.thumb] || !s.done)) inView.observe(img); // a walk in progress is redrawn
+      });
+    }
+
+    async function drawThumbs() {
+      if (drawing) return;
+      drawing = true;
+      try {
+        while (queue.length) {
+          const id = queue.shift(), s = store[id];
+          if (!s) continue;
+          const { features, bounds } = walkFeatures(id, s);
+          for (const f of features) f.properties.w = 5; // thicker, as the picture is shown small
+          if (bounds.isEmpty()) continue;
+          if (!thumbMap) {
+            const box = document.createElement('div');
+            box.id = 'thumbmap'; box.inert = true;
+            document.body.append(box);
+            thumbMap = makeMap(box, { interactive: false, attributionControl: false, preserveDrawingBuffer: true, fadeDuration: 0, pixelRatio: 2 });
+            await thumbMap.ready;
+            addWalkLayers(thumbMap);
+            thumbMap.setLayoutProperty('track-arrows', 'visibility', 'none');
+          }
+          const idle = new Promise((res) => { thumbMap.once('idle', () => res(true)); setTimeout(() => res(false), 15000); });
+          thumbMap.getSource('walks').setData({ type: 'FeatureCollection', features });
+          thumbMap.fitBounds(bounds, { padding: 28, maxZoom: 15.5, duration: 0 });
+          if (!(await idle)) continue; // too slow: tried again on the next refresh
+          thumbs[id] = thumbMap.getCanvas().toDataURL('image/jpeg', 0.85);
+          const img = document.querySelector(`[data-thumb="${CSS.escape(id)}"]`);
+          if (img) img.src = thumbs[id];
+        }
+      } finally { drawing = false; }
+    }
+
+    // Everything to draw for one walk, and the area it covers.
+    function walkFeatures(id, { walk, tracks }) {
+      const features = [], bounds = new maplibregl.LngLatBounds();
+      const color = walk.status === 'active' ? '#c82828' : '#101010';
+      const all = Object.values(tracks);
+      for (const tr of all) {
+        for (const p of tr) bounds.extend([p[0], p[1]]);
+        for (const line of trackLines(tr)) features.push(lineFeature(line, { id, color, w: 3 }));
+      }
+      // A dot at the start keeps short walks visible when zoomed far out.
+      const start = walk.start ? [walk.start[1], walk.start[0]] : all[0] && all[0][0].slice(0, 2);
+      if (start) { bounds.extend(start); features.push({ type: 'Feature', properties: { id, color }, geometry: { type: 'Point', coordinates: start } }); }
+      return { features, bounds };
+    }
+    function addWalkLayers(map) {
+      map.addSource('walks', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      addTrackLayers(map, 'walks');
+      map.addLayer({ id: 'walk-starts', type: 'circle', source: 'walks', filter: ['==', ['geometry-type'], 'Point'],
+        paint: { 'circle-radius': 5, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
     }
 
     // ---------- one map with every walk ----------
@@ -71,16 +145,10 @@
       }));
 
       const features = [], bounds = new maplibregl.LngLatBounds();
-      for (const [id, { walk, tracks }] of Object.entries(store)) {
-        const color = walk.status === 'active' ? '#c82828' : '#101010';
-        const all = Object.values(tracks);
-        for (const tr of all) {
-          for (const p of tr) bounds.extend([p[0], p[1]]);
-          for (const line of trackLines(tr)) features.push(lineFeature(line, { id, color, w: 3 }));
-        }
-        // A dot at the start keeps short walks visible when zoomed far out.
-        const start = walk.start ? [walk.start[1], walk.start[0]] : all[0] && all[0][0].slice(0, 2);
-        if (start) { bounds.extend(start); features.push({ type: 'Feature', properties: { id, color }, geometry: { type: 'Point', coordinates: start } }); }
+      for (const [id, walk] of Object.entries(store)) {
+        const one = walkFeatures(id, walk);
+        features.push(...one.features);
+        if (!one.bounds.isEmpty()) bounds.extend(one.bounds);
       }
       const el = $('#allmap');
       el.hidden = !features.length;
@@ -92,10 +160,7 @@
         // Cooperative gestures: scrolling the page past the map doesn't get stuck zooming it.
         allMap = makeMap(el, { cooperativeGestures: true });
         allMap.ready.then(() => {
-          allMap.addSource('walks', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-          addTrackLayers(allMap, 'walks');
-          allMap.addLayer({ id: 'walk-starts', type: 'circle', source: 'walks', filter: ['==', ['geometry-type'], 'Point'],
-            paint: { 'circle-radius': 5, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+          addWalkLayers(allMap);
           const near = ({ x, y }) => [...new Set(allMap.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: ['track-walk', 'track-ride', 'walk-starts'] })
             .map((f) => f.properties.id))].filter((id) => store[id]);
           allMap.on('mousemove', (e) => { allMap.getCanvas().style.cursor = near(e.point).length ? 'pointer' : ''; });
@@ -121,7 +186,7 @@
       const el = $('#content');
       try {
         const { walks } = await api('/api/walks');
-        drawAll(walks).catch((e) => console.error('map:', e));
+        const drawn = drawAll(walks).catch((e) => console.error('map:', e));
         if (!walks.length) { el.innerHTML = '<p class="empty">No walks yet. The first one is coming.</p>'; return; }
         const done = walks.filter((w) => w.status === 'ended');
         const walked = walks.filter((w) => w.status !== 'planned');
@@ -133,6 +198,7 @@
         ];
         el.innerHTML = `<p class="totals">${walked.length} ${walked.length === 1 ? 'walk' : 'walks'} · ${miles(total)} miles so far</p>` +
           groups.filter(([, ws]) => ws.length).map(([t, ws]) => `<h2>${t}</h2><ul class="walks">${ws.map(card).join('')}</ul>`).join('');
+        drawn.then(watchThumbs);
       } catch (e) {
         el.innerHTML = `<p class="error">Couldn't load walks: ${esc(e.message)}</p>`;
       }

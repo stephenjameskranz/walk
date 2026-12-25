@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS walks (
   moving_s    INTEGER NOT NULL DEFAULT 0,  -- time spent moving (long pauses excluded)
   last_lat    REAL, last_lon REAL, last_ts INTEGER,  -- last accepted leader point (for live stats)
   metrics     TEXT NOT NULL DEFAULT '{}',  -- your own numbers, e.g. {"people met": 14}
+  places      TEXT,                        -- [{city, state, country}] in walking order; NULL = not looked up yet
   created_at  INTEGER NOT NULL,
   updated_at  INTEGER NOT NULL
 );
