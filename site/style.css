@@ -36,6 +36,8 @@ h2 { font-size: 2rem; margin: 2.5rem 0 1rem; }
 h3 { font-size: 1.5rem; margin-bottom: .25rem; }
 
 .subtitle { font-family: var(--serif); font-style: italic; font-size: 1.5rem; color: var(--muted); margin-bottom: 1.5rem; }
+.subtitle a { color: inherit; text-decoration: none; }
+.subtitle a:hover, .subtitle a:focus-visible { text-decoration: underline; }
 .muted { color: var(--muted); }
 .small { font-size: .95rem; }
 .notes { white-space: pre-wrap; text-wrap: pretty; margin: 1rem 0; }
