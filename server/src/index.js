@@ -543,7 +543,9 @@ async function placeAt(env, lat, lon) {
   const f = ((await res.json()).features || [])[0];
   if (!f) return null;
   const p = f.properties;
-  const city = p.city || (['city', 'locality'].includes(p.type) ? p.name : null) || p.locality || p.county || null;
+  // Some places aren't in a city: use the community's name. The county comes last and is labelled,
+  // since all of Oahu is "Honolulu" county.
+  const city = p.city || (p.type === 'city' ? p.name : null) || p.district || p.locality || (p.county ? p.county + ' County' : null);
   return city || p.state ? { city, state: p.state || null, country: p.country || null } : null;
 }
 
