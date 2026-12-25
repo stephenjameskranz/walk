@@ -12,6 +12,7 @@
   <style>
     summary { cursor: pointer; }
     #onetap p { margin-top: .6rem; }
+    #onetap h3 { margin-top: 1.2rem; }
     .steps { padding-left: 1.3rem; }
     .steps li { margin-top: .8rem; }
     .steps ul { padding-left: 1.1rem; }
@@ -71,14 +72,35 @@
     const copyBox = (s) => `<div class="code">${esc(s)}</div><p><button class="btn light small" data-copy="${esc(s)}">Copy</button></p>`;
     function oneTap(p) {
       const u = (what) => `${API}/api/phone/${what}?token=${p.token}`;
-      return `<details class="panel" id="onetap"><summary><b>One-tap walk button for iPhone</b></summary>
-        <p class="small">One Home Screen icon that starts a walk and Traccar together, and ends both. No browser needed once it is set up.
+      return `<details class="panel" id="onetap"><summary><b>One-tap walk buttons for iPhone</b></summary>
+        <p class="small">Two Home Screen icons: <b>Start Walk</b> starts a walk and Traccar together, and <b>End Walk</b> ends both. No browser needed once it is set up.
           Walks started this way are named after the date and set to <b>Only me</b>; you can change both here later.</p>
-        <p class="small">First: update Traccar Client, and check that its own tracking switch works. Leave its password setting empty, or the button can't control it.</p>
+        <p class="small">First: update Traccar Client, and check that its own tracking switch works. Leave its password setting empty, or the buttons can't control it.</p>
+        <h3>Start Walk</h3>
+        <ol class="steps small">
+          <li>Open the <b>Shortcuts</b> app, tap <b>+</b>, and name the shortcut <b>Start Walk</b>.</li>
+          <li>Search for <b>Get Contents of URL</b>, add it, and paste this address:${copyBox(u('start'))}</li>
+          <li>Tap the small arrow on that action to open its options, and change <b>Method</b> from GET to <b>POST</b>.</li>
+          <li>Search for <b>Traccar</b> and add <b>Start Tracking</b> below it.</li>
+          <li>Search for <b>Show Notification</b> and add it last. If its text isn't already <b>Contents of URL</b>, type <i>Walk started</i>.</li>
+        </ol>
+        <h3>End Walk</h3>
+        <ol class="steps small">
+          <li>Make a second shortcut named <b>End Walk</b>, the same way, with this address and <b>Method</b> set to <b>POST</b>:${copyBox(u('end'))}</li>
+          <li>Add Traccar's <b>Stop Tracking</b>, then <b>Show Notification</b>.</li>
+        </ol>
+        <h3>Finish</h3>
+        <ol class="steps small">
+          <li>For each shortcut, open its menu or Share button and choose <b>Add to Home Screen</b>.</li>
+          <li>Tap <b>Start Walk</b>, then <b>End Walk</b>, to test. If iPhone asks to connect to the server or to use Traccar Client, choose <b>Always Allow</b>.</li>
+          <li>For Screen Time: Settings → Screen Time → <b>Always Allowed</b>, and add <b>Shortcuts</b> and <b>Traccar Client</b>.</li>
+        </ol>
+        <details><summary class="small">Prefer one icon that does both? (harder to build)</summary>
         <ol class="steps small">
           <li>Open the <b>Shortcuts</b> app, tap <b>+</b>, and name the shortcut <b>Walk</b>. Add each action below by searching for its name.</li>
           <li>Add <b>Get Contents of URL</b> and paste this address:${copyBox(u('status'))}</li>
-          <li>Add <b>If</b>. Set it to: If <b>Contents of URL</b> <b>contains</b> <b>WALKING</b> (all capitals).
+          <li>Add <b>Get Text from Input</b>, so the iPhone treats the answer as text and not a file.</li>
+          <li>Add <b>If</b>. Set it to: If <b>Text</b> <b>contains</b> <b>WALKING</b> (all capitals).
             The next two groups go inside it.</li>
           <li><b>Under If</b> (a walk is running, so end it), add in this order:
             <ul>
@@ -93,12 +115,9 @@
               <li><b>Start Tracking</b> (from Traccar Client).</li>
               <li><b>Show Notification</b>, showing the <b>Contents of URL</b> from this group.</li>
             </ul></li>
-          <li>Put it on your Home Screen: open the shortcut's menu or its Share button and choose <b>Add to Home Screen</b>.</li>
-          <li>Tap the icon once to test it. If iPhone asks to connect to the server or to use Traccar Client, choose <b>Always Allow</b>. Tap it again to end the walk.</li>
-          <li>For Screen Time: Settings → Screen Time → <b>Always Allowed</b>, and add <b>Shortcuts</b> and <b>Traccar Client</b>.</li>
-        </ol>
-        <p class="small"><b>Optional reminder:</b> in Shortcuts → <b>Automation</b>, add one for leaving home, or for starting a walking workout on Apple Watch, and have it run <b>Walk</b>. For leaving home, keep it asking before it runs, so driving off doesn't start a walk.</p>
-        <p class="small muted">Don't share this shortcut with anyone: these addresses contain your phone's private token.</p></details>`;
+        </ol></details>
+        <p class="small"><b>Optional reminder:</b> in Shortcuts → <b>Automation</b>, add one for leaving home, or for starting a walking workout on Apple Watch, and have it run <b>Start Walk</b>. For leaving home, keep it asking before it runs, so driving off doesn't start a walk.</p>
+        <p class="small muted">Don't share these shortcuts with anyone: these addresses contain your phone's private token.</p></details>`;
     }
     document.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-copy]');
