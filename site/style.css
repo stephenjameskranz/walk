@@ -105,6 +105,9 @@ input[type=checkbox] { width: auto; margin-right: .4rem; }
 .people { list-style: none; display: flex; flex-direction: column; gap: .4rem; }
 .people .dot { display: inline-block; width: .75rem; height: .75rem; border-radius: 50%; margin-right: .45rem; vertical-align: middle; }
 
+.ride-note { color: var(--muted); font-size: .95rem; margin-bottom: 1.25rem; }
+.ride-key { display: inline-block; width: 1.8rem; border-top: 3px dashed #8c8c8c; vertical-align: middle; margin-right: .5rem; }
+
 /* map markers */
 .mk { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); cursor: pointer; }
 .mk.start { background: #2a8f5a; }

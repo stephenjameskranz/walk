@@ -8,7 +8,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
   <style>
     .wip { background: var(--line); border-radius: 8px; padding: .8rem 1.1rem; margin-bottom: 1.5rem; text-wrap: pretty; }
     .wip b { letter-spacing: .04em; }
@@ -26,13 +26,14 @@
     <p class="wip"><b>WORK IN PROGRESS:</b> This page is a tool to track Peace Walks. It is in its infancy and basically all data at this point is test data.</p>
 
     <div id="allmap" class="map" role="region" aria-label="Map of all walks" hidden></div>
+    <p id="ridenote" class="ride-note" hidden></p>
 
     <div id="content"><p class="muted">Loading…</p></div>
   </main>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
   <script>
     function card(w) {
       const live = w.status === 'active';
@@ -75,7 +76,7 @@
         const all = Object.values(tracks);
         for (const tr of all) {
           for (const p of tr) bounds.extend([p[0], p[1]]);
-          for (const line of splitTrack(tr)) features.push({ type: 'Feature', properties: { id, color }, geometry: { type: 'LineString', coordinates: line } });
+          for (const line of trackLines(tr)) features.push(lineFeature(line, { id, color, w: 3 }));
         }
         // A dot at the start keeps short walks visible when zoomed far out.
         const start = walk.start ? [walk.start[1], walk.start[0]] : all[0] && all[0][0].slice(0, 2);
@@ -83,6 +84,8 @@
       }
       const el = $('#allmap');
       el.hidden = !features.length;
+      $('#ridenote').innerHTML = RIDE_NOTE;
+      $('#ridenote').hidden = !features.some((f) => f.properties.ride);
       if (!features.length) return;
 
       if (!allMap) {
@@ -90,12 +93,10 @@
         allMap = makeMap(el, { cooperativeGestures: true });
         allMap.ready.then(() => {
           allMap.addSource('walks', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-          const round = { 'line-join': 'round', 'line-cap': 'round' };
-          allMap.addLayer({ id: 'walk-casing', type: 'line', source: 'walks', layout: round, paint: { 'line-color': '#fff', 'line-width': 6 } });
-          allMap.addLayer({ id: 'walk-lines', type: 'line', source: 'walks', layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': 3 } });
+          addTrackLayers(allMap, 'walks');
           allMap.addLayer({ id: 'walk-starts', type: 'circle', source: 'walks', filter: ['==', ['geometry-type'], 'Point'],
             paint: { 'circle-radius': 5, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
-          const near = ({ x, y }) => [...new Set(allMap.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: ['walk-lines', 'walk-starts'] })
+          const near = ({ x, y }) => [...new Set(allMap.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: ['track-walk', 'track-ride', 'walk-starts'] })
             .map((f) => f.properties.id))].filter((id) => store[id]);
           allMap.on('mousemove', (e) => { allMap.getCanvas().style.cursor = near(e.point).length ? 'pointer' : ''; });
           allMap.on('click', (e) => {

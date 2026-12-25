@@ -73,16 +73,90 @@ function makeMap(el, options = {}) {
   return map;
 }
 
-// Split a track wherever there is a long gap, so pauses don't draw straight jumps.
-function splitTrack(track, gapMs = 10 * 60000) {
-  const lines = [];
-  let cur = [];
-  for (let i = 0; i < track.length; i++) {
-    if (i && track[i][2] - track[i - 1][2] > gapMs) { if (cur.length > 1) lines.push(cur); cur = []; }
-    cur.push([track[i][0], track[i][1]]);
+// Which steps of a track look like a car or bus. Returns one flag per step (point i to i + 1).
+// Speed is the straight-line distance covered over about 45 s, so a single GPS jump doesn't count.
+const RIDE = { window: 45000, fast: 4.5, edge: 3, join: 120000, minTime: 45000, minDist: 250 }; // m/s, ms, m
+function rideFlags(raw) {
+  const n = raw.length - 1;
+  if (n < 1) return [];
+  const between = (p, q) => hav(p[1], p[0], q[1], q[0]) / Math.max(1, (q[2] - p[2]) / 1000);
+  // A lone point that leaps away and straight back is a GPS error: judge it as if it hadn't moved.
+  const track = raw.map((p, i) => (i && i < n && between(raw[i - 1], p) > RIDE.fast && between(p, raw[i + 1]) > RIDE.fast
+    && between(raw[i - 1], raw[i + 1]) < RIDE.edge ? [raw[i - 1][0], raw[i - 1][1], p[2]] : p));
+  const speed = (a, b) => between(track[a], track[b]);
+  const flags = new Array(n).fill(false);
+  let lo = 0, hi = 0;
+  for (let i = 0; i < n; i++) {
+    const mid = (track[i][2] + track[i + 1][2]) / 2;
+    while (lo < i && track[lo + 1][2] <= mid - RIDE.window / 2) lo++;
+    while (hi < n && (hi < i + 1 || track[hi][2] < mid + RIDE.window / 2)) hi++;
+    flags[i] = speed(lo, hi) > RIDE.fast; // 4.5 m/s is about 10 mph
   }
-  if (cur.length > 1) lines.push(cur);
+  // Runs of fast steps, as [first, last].
+  const runs = [];
+  for (let i = 0; i < n; i++) {
+    if (!flags[i]) continue;
+    const r = runs[runs.length - 1];
+    // Join across short stops, such as a red light or a bus stop.
+    if (r && track[i][2] - track[r[1] + 1][2] <= RIDE.join) r[1] = i;
+    else runs.push([i, i]);
+  }
+  flags.fill(false);
+  for (const [a0, b0] of runs) {
+    let a = a0, b = b0;
+    const far = Math.max(...track.slice(a, b + 2).map((p) => hav(track[a][1], track[a][0], p[1], p[0])));
+    if (track[b + 1][2] - track[a][2] < RIDE.minTime || far < RIDE.minDist) continue;
+    while (a > 0 && speed(a - 1, a) > RIDE.edge) a--;     // pulling away
+    while (b < n - 1 && speed(b + 1, b + 2) > RIDE.edge) b++; // slowing down
+    for (let i = a; i <= b; i++) flags[i] = true;
+  }
+  return flags;
+}
+
+// Cuts a track into lines to draw: [{ ride, coords }]. Long gaps break the line, so pauses don't
+// draw straight jumps; walking and riding stretches meet at a shared point.
+function trackLines(track, gapMs = 10 * 60000) {
+  const flags = rideFlags(track), lines = [];
+  let cur = null;
+  for (let i = 0; i < flags.length; i++) {
+    if (track[i + 1][2] - track[i][2] > gapMs) { cur = null; continue; }
+    if (!cur || cur.ride !== flags[i]) lines.push(cur = { ride: flags[i], coords: [[track[i][0], track[i][1]]] });
+    cur.coords.push([track[i + 1][0], track[i + 1][1]]);
+  }
   return lines;
+}
+const RIDE_COLOR = '#8c8c8c';
+const RIDE_NOTE = '<span class="ride-key"></span>Dashed grey: moving too fast to be on foot, probably a car or bus.';
+
+function lineFeature({ ride, coords }, props) {
+  return { type: 'Feature', properties: { ...props, ride, color: ride ? RIDE_COLOR : props.color }, geometry: { type: 'LineString', coordinates: coords } };
+}
+
+// Arrowhead pointing along the line, with a white edge so it shows on top of it.
+function arrowImage(color) {
+  const s = 40, c = document.createElement('canvas');
+  c.width = c.height = s;
+  const g = c.getContext('2d');
+  g.beginPath(); g.moveTo(33, 20); g.lineTo(9, 32); g.lineTo(15, 20); g.lineTo(9, 8); g.closePath();
+  g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#fff'; g.stroke();
+  g.fillStyle = color; g.fill();
+  return g.getImageData(0, 0, s, s);
+}
+
+// Track layers shared by the single-walk map and the all-walks map. Features need color, w and ride.
+function addTrackLayers(map, source) {
+  map.on('styleimagemissing', (e) => {
+    if (e.id.startsWith('arrow-') && !map.hasImage(e.id)) map.addImage(e.id, arrowImage(e.id.slice(6)), { pixelRatio: 2 });
+  });
+  const layout = { 'line-join': 'round', 'line-cap': 'round' };
+  const isLine = ['==', ['geometry-type'], 'LineString'], ride = ['==', ['get', 'ride'], true];
+  map.addLayer({ id: 'track-casing', type: 'line', source, filter: isLine, layout, paint: { 'line-color': '#fff', 'line-width': ['+', ['get', 'w'], 3] } });
+  map.addLayer({ id: 'track-ride', type: 'line', source, filter: ['all', isLine, ride], layout: { 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'], 'line-dasharray': [2, 1.3] } });
+  map.addLayer({ id: 'track-walk', type: 'line', source, filter: ['all', isLine, ['!', ride]], layout, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'] } });
+  map.addLayer({ id: 'track-arrows', type: 'symbol', source, filter: isLine,
+    layout: { 'symbol-placement': 'line', 'symbol-spacing': 110, 'icon-image': ['concat', 'arrow-', ['get', 'color']],
+      'icon-allow-overlap': true, 'icon-ignore-placement': true } });
 }
 
 function marker(map, cls, lngLat, html) {
@@ -106,9 +180,7 @@ class WalkMap {
     const feats = [];
     for (const [pid, tr] of Object.entries(tracks)) {
       const leader = leaderIds.has(+pid);
-      for (const line of splitTrack(tr)) {
-        feats.push({ type: 'Feature', properties: { color: leader ? '#101010' : colorOf(+pid), w: leader ? 4 : 3 }, geometry: { type: 'LineString', coordinates: line } });
-      }
+      for (const line of trackLines(tr)) feats.push(lineFeature(line, { color: leader ? '#101010' : colorOf(+pid), w: leader ? 4 : 3 }));
     }
     // Leader drawn last so it sits on top.
     feats.sort((a, b) => a.properties.w - b.properties.w);
@@ -116,10 +188,7 @@ class WalkMap {
     if (map.getSource('tracks')) map.getSource('tracks').setData(data);
     else {
       map.addSource('tracks', { type: 'geojson', data });
-      map.addLayer({ id: 'tracks-casing', type: 'line', source: 'tracks', layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#fff', 'line-width': ['+', ['get', 'w'], 3] } });
-      map.addLayer({ id: 'tracks', type: 'line', source: 'tracks', layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'w'] } });
+      addTrackLayers(map, 'tracks');
     }
 
     this.markers.forEach((m) => m.remove());

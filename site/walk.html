@@ -8,7 +8,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
   <div id="map" class="map"></div>
@@ -19,7 +19,7 @@
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
   <script>
     const walkId = new URLSearchParams(location.search).get('id');
     const wm = new WalkMap($('#map'));
@@ -69,6 +69,7 @@
         <h1>${esc(w.title)}</h1>
         <p class="subtitle">${w.status === 'active' ? '<span class="badge live">Walking now</span> ' : ''}${w.status === 'planned' ? '<span class="badge">Planned</span> ' : ''}${esc(rangeStr(w.started_at, w.ended_at))}${delayNote}</p>
         <div class="stats">${stats.map(([v, k]) => `<div class="stat"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join('')}</div>
+        ${Object.values(tracks).some((t) => rideFlags(t).includes(true)) ? `<p class="ride-note">${RIDE_NOTE}</p>` : ''}
         ${w.notes ? `<p class="notes">${esc(w.notes)}</p>` : ''}
         ${detail.participants.length > 1 ? `<h2>Walkers</h2><ul class="people">${detail.participants.map((p) => `
           <li><span class="dot" style="background:${p.leader ? '#101010' : colorOf(p.person_id)}"></span><b>${esc(p.name)}</b>
