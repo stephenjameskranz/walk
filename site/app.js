@@ -69,6 +69,15 @@ const PERSON_COLORS = ['#2f6fdf', '#2a8f5a', '#b07020', '#8a3fbf', '#c03c78', '#
 function makeMap(el, options = {}) {
   const map = new maplibregl.Map({ container: el, style: MAP_STYLE, center: [-40, 30], zoom: 1.3, attributionControl: { compact: true }, ...options });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  // The map credits open by themselves once; close them so only the (i) button shows.
+  const credits = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
+  if (credits) {
+    const close = () => { if (!credits.classList.contains('maplibregl-compact-show')) return;
+      credits.classList.remove('maplibregl-compact-show'); seen.disconnect(); };
+    const seen = new MutationObserver(close);
+    seen.observe(credits, { attributes: true, attributeFilter: ['class'] });
+    close();
+  }
   map.ready = new Promise((res) => map.on('load', res));
   return map;
 }
