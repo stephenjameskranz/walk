@@ -74,9 +74,9 @@
       const u = (what) => `${API}/api/phone/${what}?token=${p.token}`;
       return `<details class="panel" id="onetap"><summary><b>One-tap walk buttons for iPhone</b></summary>
         <p class="small">Two Home Screen icons: <b>Start Walk</b> starts a walk and Traccar together, and <b>End Walk</b> ends both. No browser needed once it is set up.
-          Walks started this way are named after the date and set to <b>Only me</b>; you can change both here later.</p>
+          Walks started this way are named after the date. They are set to <b>Only me</b> while you walk and become <b>public when they end</b>, with the whole path including where you started. To prevent that, change who can see the walk here before you end it, to <b>Anyone with the link</b>. Walks with no distance stay private.</p>
         <p class="small">First: update Traccar Client, and check that its own tracking switch works. Leave its password setting empty, or the buttons can't control it.</p>
-        <details><summary class="small"><b>Have a Mac? Get it ready-made</b> (one icon that starts and ends)</summary>
+        <details><summary class="small"><b>Have a Mac? Get it ready-made</b> (one icon that starts, shows time and distance, and ends)</summary>
         <ol class="steps small">
           <li>On a Mac signed in to iCloud, open <b>Terminal</b>, paste this, and press Return:${copyBox('cd ~/Downloads && curl -fsSL https://walk.moop.earth/walk-shortcut.plist -o Walk-unsigned.shortcut && shortcuts sign --mode anyone --input Walk-unsigned.shortcut --output Walk.shortcut && open -R Walk.shortcut')}</li>
           <li>AirDrop <b>Walk.shortcut</b> from Downloads to your iPhone and open it.</li>
@@ -111,7 +111,7 @@
             The next two groups go inside it.</li>
           <li><b>Under If</b> (a walk is running, so end it), add in this order:
             <ul>
-              <li><b>Show Alert</b>, with the text <i>End this walk?</i> Keep its Cancel button on.</li>
+              <li><b>Show Alert</b>, with the <b>Text</b> from above as its message, so you see your time and distance. Keep its Cancel button on: <b>OK</b> ends the walk, <b>Cancel</b> keeps walking.</li>
               <li><b>Stop Tracking</b> (from Traccar Client).</li>
               <li><b>Get Contents of URL</b> with this address. Open its options and set <b>Method</b> to <b>POST</b>.${copyBox(u('end'))}</li>
               <li><b>Show Notification</b>, showing the <b>Contents of URL</b> from the step just above.</li>

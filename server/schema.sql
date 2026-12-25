@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS walks (
   updated_at  INTEGER NOT NULL
 );
 
--- Small settings: 'reminder' = {topic, shortcut}, 'still' = {walk, ts, count} while not moving.
+-- Small settings: 'reminder' = {topic, shortcut}, 'still' = {walk, ts, count} while not moving,
+-- 'publish' = {walk}: the walk (its slug) to make public when it ends.
 CREATE TABLE IF NOT EXISTS settings (
   key    TEXT PRIMARY KEY,
   value  TEXT NOT NULL

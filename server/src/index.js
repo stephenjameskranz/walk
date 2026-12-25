@@ -10,9 +10,9 @@
 // Phone (OwnTracks or Overland app):
 //   POST /api/ingest?token=...          -> stores points for the active walk
 // Phone (one-tap iPhone Shortcut; the leader's phone token only; answers in plain text):
-//   GET  /api/phone/status?token=...    -> WALKING or READY
-//   POST /api/phone/start?token=...     -> starts a walk named after today's date, visible only to you
-//   POST /api/phone/end?token=...       -> ends the current walk
+//   GET  /api/phone/status?token=...    -> READY, or WALKING with the time and distance so far
+//   POST /api/phone/start?token=...     -> starts a walk named after today's date, visible only to you until it ends
+//   POST /api/phone/end?token=...       -> ends the current walk; one started by this phone becomes public
 // Admin (Authorization: Bearer ADMIN_TOKEN):
 //   GET    /api/admin/walks, /api/admin/walks/:id, /api/admin/walks/:id/points
 //   POST   /api/admin/walks                    {title, notes, visibility, status}
@@ -422,13 +422,30 @@ function dateTitle(req) {
   catch { return 'Walk, ' + new Intl.DateTimeFormat('en-US', opts).format(new Date()); }
 }
 
+// "52 min, 2.31 miles"
+function progress(ms, metres) {
+  const min = Math.max(0, Math.floor(ms / 60000));
+  const time = min < 60 ? `${min} min` : `${Math.floor(min / 60)} hr ${min % 60} min`;
+  return `${time}, ${(metres / 1609.344).toFixed(2)} miles`;
+}
+
+// Shows whether the phone's positions are arriving.
+function gpsNote(w) {
+  if (w.last_ts == null) return 'No GPS received yet';
+  const min = Math.floor((now() - w.last_ts) / 60000);
+  return min < 1 ? 'Last movement: just now' : `Last movement: ${min} min ago`;
+}
+
 async function phone(req, env, url, action, m) {
   const tok = bearer(req) || url.searchParams.get('token');
   const person = tok && (await env.DB.prepare('SELECT * FROM people WHERE token = ? AND is_owner = 1').bind(tok).first());
   if (!person) return text('This phone is not allowed to start walks. Check the address in the shortcut.', 401);
 
   const w = await activeWalk(env);
-  if (action === 'status' && m === 'GET') return text(w ? 'WALKING' : 'READY');
+  if (action === 'status' && m === 'GET') {
+    // The shortcut looks for the word WALKING and shows the whole answer.
+    return text(w ? `WALKING\n${progress(now() - w.started_at, w.distance_m)}\n${gpsNote(w)}` : 'READY');
+  }
   // Changes need POST, so a link preview or a stray visit can't start or end a walk.
   if (action !== 'start' && action !== 'end') throw new HttpError(404, 'not found');
   if (m !== 'POST') return text('In the shortcut, set Method to POST for this address.', 405);
@@ -436,11 +453,13 @@ async function phone(req, env, url, action, m) {
   if (action === 'start') {
     if (w) return text(`Already recording: ${w.title}`);
     const made = await createWalk(env, { title: dateTitle(req), visibility: 'private' });
+    await putSetting(env, 'publish', { walk: made.id });
     return text(`Walk started: ${made.title}`);
   }
   if (!w) return text('No walk was running');
   const done = await endWalk(env, w.slug);
-  return text(`Walk ended: ${(done.distance_m / 1609.344).toFixed(2)} miles`);
+  const who = { public: 'Published on the walks page', unlisted: 'Visible to anyone with the link', private: 'Visible only to you' };
+  return text(`Walk ended: ${progress(done.ended_at - done.started_at, done.distance_m)}\n${who[done.visibility]}`);
 }
 
 // ---------- "still walking?" reminder ----------
@@ -655,7 +674,19 @@ async function endWalk(env, slug) {
       'UPDATE participants SET left_at = ?, left_lat = ?, left_lon = ? WHERE walk_id = ? AND left_at IS NULL'
     ).bind(t, w.last_lat, w.last_lon, w.id),
   ]);
-  return recompute(env, await walkBySlug(env, slug, true));
+  const done = await recompute(env, await walkBySlug(env, slug, true));
+  return (await publishEnded(env, done)) ? shapeWalk(await walkBySlug(env, slug, true)) : done;
+}
+
+// A walk started from the phone is private while it runs and public once it ends, unless its
+// visibility was chosen in the control panel. One with no distance (a mistaken tap) stays private.
+async function publishEnded(env, walk) {
+  const p = await getSetting(env, 'publish');
+  if (!p || p.walk !== walk.id) return false;
+  await putSetting(env, 'publish', null);
+  if (walk.visibility !== 'private' || !walk.distance_m) return false;
+  await env.DB.prepare("UPDATE walks SET visibility = 'public', updated_at = ? WHERE slug = ?").bind(now(), walk.id).run();
+  return true;
 }
 
 async function resumeWalk(env, slug) {
@@ -706,6 +737,10 @@ async function updateWalk(env, slug, b) {
       .bind(num(b.ended_at), w.id, w.ended_at));
   }
   await env.DB.batch(stmts);
+  if (b.visibility !== undefined && b.visibility !== w.visibility) {
+    const p = await getSetting(env, 'publish');
+    if (p && p.walk === slug) await putSetting(env, 'publish', null); // your choice wins
+  }
   return shapeWalk(await walkBySlug(env, slug, true));
 }
 

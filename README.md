@@ -121,7 +121,7 @@ The server accepts three open-source apps, all on iPhone; Traccar Client and Own
 3. Allow location access **Always**.
 
 ### 4. One-tap buttons (iPhone, optional)
-The control panel has steps for two iPhone Shortcuts, under *One-tap walk buttons for iPhone*: one starts a walk and Traccar Client together, the other ends both. They use the leader's phone token (`/api/phone/status`, `start` and `end`), so no browser or password is needed. Walks started this way are visible only to you until you change them.
+The control panel has steps for two iPhone Shortcuts, under *One-tap walk buttons for iPhone*: one starts a walk and Traccar Client together, the other ends both. They use the leader's phone token (`/api/phone/status`, `start` and `end`), so no browser or password is needed. While a walk is running, the ready-made shortcut shows its time and distance. Walks started this way are visible only to you while they run and become public when they end, unless you change who can see them in the control panel first. A walk with no distance stays private.
 
 ### 5. Reminder when you stop moving (optional)
 The control panel can turn on a phone notification after half an hour without movement during a walk. It uses [ntfy](https://ntfy.sh) (open source). The server checks every 5 minutes, and sends only a generic message, never a name or place. `ntfy.sh` limits messages per sending address, and Cloudflare's are shared, so a refused message is tried again 5 minutes later.
@@ -133,7 +133,7 @@ Set these in `server/wrangler.toml` `[vars]`, then redeploy. On Node, set them a
 - `PUBLIC_DELAY_MIN`: how many minutes the public view lags behind you. Your control panel always sees everything immediately.
 - Each walk can be *Everyone*, *Anyone with the link* or *Only me*.
 
-City and state names come from [Photon](https://github.com/komoot/photon) (open source, OpenStreetMap data). A few minutes after a walk ends, the server sends it a few positions from the walk. Walks set to *Only me* are never sent.
+City and state names come from [Photon](https://github.com/komoot/photon) (open source, OpenStreetMap data). A few minutes after a walk ends, the server sends it a few positions from the walk. Walks set to *Only me* are never sent; walks started from the phone become public when they end, so they are.
 
 ## Later: group walks
 The database already records walkers per stint, and each walker can have a phone. On a walk, add a friend's phone under *Phones → Add another walker's phone*, then mark them as joined. Their own path then shows in their colour while they're with you.

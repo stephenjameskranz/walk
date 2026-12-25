@@ -27,20 +27,26 @@ function call(what, token, post) {
   return add('is.workflow.actions.detect.text', { WFInput: variable(page) }, 'Text');
 }
 const traccar = (intent) => add(`${TRACCAR.BundleIdentifier}.${intent}`, { AppIntentDescriptor: { ...TRACCAR, AppIntentIdentifier: intent } });
-const notify = (ref) => add('is.workflow.actions.notification', { WFNotificationActionTitle: 'Walk', WFNotificationActionBody: text('', ref), WFNotificationActionSound: false });
-const GROUP = id();
+// An alert stays on screen until it is tapped; a notification is easy to miss.
+const show = (title, ref) => add('is.workflow.actions.alert', { WFAlertActionTitle: title, WFAlertActionMessage: text('', ref), WFAlertActionCancelButtonShown: false });
+const GROUP = id(), MENU = id();
+const menu = (mode, extra) => add('is.workflow.actions.choosefrommenu', { GroupingIdentifier: MENU, WFControlFlowMode: mode, ...extra });
 const branch = (mode, extra) => add('is.workflow.actions.conditional', { GroupingIdentifier: GROUP, WFControlFlowMode: mode, ...extra });
 
 const token = add('is.workflow.actions.gettext', { WFTextActionText: '' }, 'Phone code');
 const status = call('status', token, false);
 branch(0, { WFCondition: 99, WFConditionalActionString: 'WALKING', WFInput: { Type: 'Variable', Variable: variable(status) } });
-add('is.workflow.actions.alert', { WFAlertActionTitle: 'End this walk?', WFAlertActionMessage: 'This also turns off tracking.', WFAlertActionCancelButtonShown: true });
+// A walk is running: show its time and distance, and offer to end it.
+menu(0, { WFMenuPrompt: text('', status), WFMenuItems: ['Keep walking', 'End walk'] });
+menu(1, { WFMenuItemTitle: 'Keep walking' });
+menu(1, { WFMenuItemTitle: 'End walk' });
 traccar('StopTrackingIntent');
-notify(call('end', token, true));
+show('Walk', call('end', token, true));
+menu(2);
 branch(1);
 const started = call('start', token, true);
 traccar('StartTrackingIntent');
-notify(started);
+show('Walk', started);
 branch(2);
 
 const shortcut = {
