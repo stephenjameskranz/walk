@@ -78,8 +78,8 @@
         <p class="small">First: update Traccar Client, and check that its own tracking switch works. Leave its password setting empty, or the buttons can't control it.</p>
         <details><summary class="small"><b>Have a Mac? Get it ready-made</b> (one icon that starts, shows time and distance, and ends)</summary>
         <ol class="steps small">
-          <li>On a Mac signed in to iCloud, open <b>Terminal</b>, paste this, and press Return:${copyBox('cd ~/Downloads && curl -fsSL https://walk.moop.earth/walk-shortcut.plist -o Walk-unsigned.shortcut && shortcuts sign --mode anyone --input Walk-unsigned.shortcut --output Walk.shortcut && open -R Walk.shortcut')}</li>
-          <li>AirDrop <b>Walk.shortcut</b> from Downloads to your iPhone and open it.</li>
+          <li>On a Mac signed in to iCloud, open <b>Terminal</b>, paste this, and press Return:${copyBox('cd ~/Downloads && curl -fsSL https://walk.moop.earth/walk-shortcut.plist -o Walk-unsigned.shortcut && shortcuts sign --mode anyone --input Walk-unsigned.shortcut --output "Walk v2.shortcut" && open -R "Walk v2.shortcut"')}</li>
+          <li>AirDrop <b>Walk v2.shortcut</b> from Downloads to your iPhone and open it.</li>
           <li>When it asks for your phone code, paste this:${copyBox(p.token)}</li>
           <li>Skip to <b>Finish</b> below.</li>
         </ol></details>
@@ -134,12 +134,12 @@
           <li>Install <b>ntfy</b> from the App Store (free, open source) and allow notifications.</li>
           <li>In ntfy, tap <b>+</b> and paste this topic name:${copyBox(r.topic)}</li>
           <li>Tapping the reminder runs this shortcut:
-            <p><select id="remshort">${['Walk', 'End Walk'].map((n) => `<option${n === r.shortcut ? ' selected' : ''}>${n}</option>`).join('')}</select></p></li>
+            <p><select id="remshort">${['Walk v2', 'Walk', 'End Walk'].map((n) => `<option${n === r.shortcut ? ' selected' : ''}>${n}</option>`).join('')}</select></p></li>
           <li>If you use Screen Time, add <b>ntfy</b> to <b>Always Allowed</b>.</li></ol>
           <p class="row"><button class="btn" id="remtest">Send a test</button> <button class="btn light" id="remoff">Turn off</button></p>
           <p class="muted">Keep the topic name private: anyone who knows it can see or send these reminders. They never say who or where you are.</p>`
         : '<p><button class="btn" id="remon">Turn on</button></p>'}`;
-      if (!r.on) { $('#remon').onclick = () => save({ on: true }); return; }
+      if (!r.on) { $('#remon').onclick = () => save({ on: true, shortcut: 'Walk v2' }); return; }
       $('#remshort').onchange = () => save({ on: true, shortcut: $('#remshort').value });
       $('#remoff').onclick = () => save({ on: false });
       $('#remtest').onclick = () => run(async () => { await api('/api/admin/reminder/test', { method: 'POST', admin: true }); $('#remtest').textContent = 'Sent'; });
